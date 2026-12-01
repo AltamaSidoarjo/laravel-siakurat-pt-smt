@@ -117,7 +117,7 @@ flowchart TD
 1. Controller memanggil `CoaService::canDelete($coa)`:
    - Menolak jika akun memiliki akun turunan (`hasChildren()`).
    - Menolak jika akun memiliki riwayat transaksi keuangan / buku besar (`hasTransactions()`, mencakup `bukubesar`, `jurnal_umum_rinci`, `kasbank_penerimaan`, `kasbank_pembayaran`, faktur & tanda terima).
-   - Menolak jika akun masih digunakan pada konfigurasi pemetaan akun sistem (`isReferencedInConfigurations()`, mencakup `mapping_pendapatan_*`, `mapping_coa_simrs`, `setting_rba`).
+   - Menolak jika akun masih digunakan pada konfigurasi pemetaan akun sistem (`isReferencedInConfigurations()`, mencakup `mapping_pendapatan`, `mapping_pendapatan_kamar` via `pendapatan_kamar_coa_id`, `mapping_pendapatan_umum`, `mapping_lawan_pendapatan_simrs`, `mapping_coa_simrs`, `setting_rba`).
 2. Jika tidak diizinkan, pengguna diredirect kembali ke halaman edit dengan pesan error spesifik; tombol hapus pada form edit juga otomatis dinonaktifkan (`disabled`).
 3. Jika diizinkan, `CoaService::delete()` membungkus pencatatan log aktivitas dan operasi delete dalam `DB::transaction`.
 4. Jika dipanggil di luar controller tanpa izin, `delete()` melemparkan `\DomainException`.

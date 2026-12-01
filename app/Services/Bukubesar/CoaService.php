@@ -259,8 +259,8 @@ class CoaService
     public function isReferencedInConfigurations(int $coaId): bool
     {
         $mappingTables = [
-            'mapping_pendapatan_tindakan' => 'coa_id',
-            'mapping_pendapatan_kamar' => 'coa_id',
+            'mapping_pendapatan' => 'coa_id',
+            'mapping_pendapatan_kamar' => 'pendapatan_kamar_coa_id',
             'mapping_pendapatan_umum' => 'coa_id',
             'mapping_lawan_pendapatan_simrs' => 'coa_id',
             'mapping_coa_simrs' => 'coa_id',

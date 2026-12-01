@@ -20,9 +20,11 @@ class CoaDeletionIntegrityTest extends TestCase
         parent::setUp();
 
         Schema::disableForeignKeyConstraints();
-        Schema::dropIfExists('mapping_pendapatan_tindakan');
+        Schema::dropIfExists('mapping_pendapatan');
+        Schema::dropIfExists('mapping_pendapatan_kamar');
         Schema::dropIfExists('bukubesar');
         Schema::dropIfExists('jurnal_umum_rinci');
+        Schema::dropIfExists('tipe_coa');
         Schema::dropIfExists('coa');
         Schema::dropIfExists('log_aktifitas');
         Schema::dropIfExists('users');
@@ -85,11 +87,26 @@ class CoaDeletionIntegrityTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('mapping_pendapatan_tindakan', function (Blueprint $table) {
+        Schema::create('tipe_coa', function (Blueprint $table) {
             $table->increments('id');
-            $table->string('kd_jenis_prw');
+            $table->string('nama');
+            $table->integer('status_aktif')->default(1);
+            $table->timestamps();
+        });
+
+        Schema::create('mapping_pendapatan', function (Blueprint $table) {
+            $table->increments('mapping_pendapatan_id');
+            $table->string('kode_jenis_perawatan');
             $table->unsignedInteger('coa_id');
             $table->timestamps();
+        });
+
+        Schema::create('mapping_pendapatan_kamar', function (Blueprint $table) {
+            $table->increments('mapping_pendapatan_kamar_id');
+            $table->string('kode_kamar');
+            $table->string('nama_kamar');
+            $table->boolean('status_aktif')->default(true);
+            $table->unsignedInteger('pendapatan_kamar_coa_id');
         });
     }
 
@@ -175,8 +192,8 @@ class CoaDeletionIntegrityTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::table('mapping_pendapatan_tindakan')->insert([
-            'kd_jenis_prw' => 'T001',
+        DB::table('mapping_pendapatan')->insert([
+            'kode_jenis_perawatan' => 'T001',
             'coa_id' => $coaId,
             'created_at' => now(),
             'updated_at' => now(),
@@ -194,6 +211,57 @@ class CoaDeletionIntegrityTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertDatabaseHas('coa', ['id' => $coaId]);
+    }
+
+    public function test_it_rejects_deletion_of_coa_referenced_in_mapping_pendapatan_kamar(): void
+    {
+        $coaId = DB::table('coa')->insertGetId([
+            'kode' => '410002',
+            'nama' => 'Pendapatan Kamar Rawat Inap',
+            'status_aktif' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('mapping_pendapatan_kamar')->insert([
+            'kode_kamar' => 'K001',
+            'nama_kamar' => 'VIP',
+            'status_aktif' => true,
+            'pendapatan_kamar_coa_id' => $coaId,
+        ]);
+
+        $coa = Coa::query()->find($coaId);
+
+        $response = $this
+            ->withoutMiddleware(EnsureModuleAccess::class)
+            ->actingAs($this->makeUser())
+            ->delete(route('bukubesar.coa.destroy', $coa));
+
+        $response
+            ->assertRedirect(route('bukubesar.coa.edit', $coa))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('coa', ['id' => $coaId]);
+    }
+
+    public function test_it_renders_edit_page_when_mapping_pendapatan_and_kamar_tables_exist(): void
+    {
+        $coaId = DB::table('coa')->insertGetId([
+            'kode' => '410003',
+            'nama' => 'Pendapatan Uji Edit',
+            'status_aktif' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $coa = Coa::query()->find($coaId);
+
+        $response = $this
+            ->withoutMiddleware(EnsureModuleAccess::class)
+            ->actingAs($this->makeUser())
+            ->get(route('bukubesar.coa.edit', $coa));
+
+        $response->assertOk();
     }
 
     public function test_it_successfully_deletes_clean_leaf_coa(): void
