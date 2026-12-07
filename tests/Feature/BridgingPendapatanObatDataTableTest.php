@@ -84,6 +84,40 @@ class BridgingPendapatanObatDataTableTest extends TestCase
             ->assertJsonPath('grandTotal', 0);
     }
 
+    public function test_imported_data_supports_dynamic_sorting(): void
+    {
+        $this->seedImportedPendapatanJualObatRows();
+
+        $columns = [
+            1 => ['data' => 'nomer_transaksi', 'name' => 'nomer_transaksi'],
+            2 => ['data' => 'tanggal_display', 'name' => 'tanggal'],
+            3 => ['data' => 'nama_pelanggan', 'name' => 'nama_pelanggan'],
+            6 => ['data' => 'grandtotal_display', 'name' => 'grandtotal'],
+        ];
+
+        $resTanggalAsc = $this->actingAs($this->makeUser())
+            ->get(route('bridging.pendapatan-obat.load-imported-data', $this->dataTableRequest([
+                'startDate' => '2026-05-01',
+                'endDate' => '2026-05-31',
+                'columns' => $columns,
+                'order' => [['column' => 2, 'dir' => 'asc']],
+            ])));
+
+        $resTanggalAsc->assertOk();
+        $this->assertSame(['TRX-001', 'TRX-002', 'TRX-003'], array_column($resTanggalAsc->json('data'), 'nomer_transaksi'));
+
+        $resGrandtotalDesc = $this->actingAs($this->makeUser())
+            ->get(route('bridging.pendapatan-obat.load-imported-data', $this->dataTableRequest([
+                'startDate' => '2026-05-01',
+                'endDate' => '2026-05-31',
+                'columns' => $columns,
+                'order' => [['column' => 6, 'dir' => 'desc']],
+            ])));
+
+        $resGrandtotalDesc->assertOk();
+        $this->assertSame(['TRX-002', 'TRX-003', 'TRX-001'], array_column($resGrandtotalDesc->json('data'), 'nomer_transaksi'));
+    }
+
     private function makeUser(): User
     {
         return User::factory()->make([

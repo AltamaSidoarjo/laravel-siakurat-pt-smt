@@ -29,9 +29,7 @@ class BridgingPendapatanObatService
     public function getQueryDataImport(string $startDate, string $endDate): Builder
     {
         return SimrsImportPendapatanJualObat::query()
-            ->betweenDates($startDate, $endDate)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id');
+            ->betweenDates($startDate, $endDate);
     }
 
     public function getKandidatTagihanSimrs(string $startDate, string $endDate): Collection

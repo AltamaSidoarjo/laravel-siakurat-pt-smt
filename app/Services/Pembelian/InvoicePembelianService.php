@@ -28,9 +28,7 @@ class InvoicePembelianService
     {
         return FakturPembelian::query()
             ->with(['supplier:id,nama_supplier', 'akunHutang:id,kode,nama'])
-            ->betweenDates($startDate, $endDate)
-            ->orderByDesc('tanggal_faktur')
-            ->orderByDesc('id');
+            ->betweenDates($startDate, $endDate);
     }
 
     public function findById(int $id): ?FakturPembelian

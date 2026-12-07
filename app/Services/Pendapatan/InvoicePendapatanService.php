@@ -30,8 +30,7 @@ class InvoicePendapatanService
 
     public function getIndexQuery(string $startDate, string $endDate): Builder
     {
-        return FakturPenjualan::query()->betweenDates($startDate, $endDate)
-            ->orderByDesc('tanggal_faktur')->orderByDesc('id');
+        return FakturPenjualan::query()->betweenDates($startDate, $endDate);
     }
 
     public function getPelangganOptions(?FakturPenjualan $invoice = null): Collection

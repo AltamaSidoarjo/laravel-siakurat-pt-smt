@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Kasbank;
 
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Kasbank\StoreKasbankPenerimaanRequest;
@@ -11,6 +12,7 @@ use App\Services\Kasbank\KasbankPenerimaanService;
 use App\Services\Kasbank\KasbankPenerimaanTemplateService;
 use App\Services\PreferensiPerusahaanService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +24,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class KasbankPenerimaanController extends Controller
 {
+    use AppliesDataTableSorting;
     use StreamsCsvExport;
 
     public function __construct(
@@ -58,11 +61,11 @@ class KasbankPenerimaanController extends Controller
             ->filterColumn('tanggal', function ($query, $keyword) {
                 if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $keyword)) {
                     $parts = explode('-', $keyword);
-                    $query->whereDate('tanggal', "{$parts[2]}-{$parts[1]}-{$parts[0]}");
+                    $query->whereDate('kasbank_penerimaan.tanggal', "{$parts[2]}-{$parts[1]}-{$parts[0]}");
                 } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $keyword)) {
-                    $query->whereDate('tanggal', $keyword);
+                    $query->whereDate('kasbank_penerimaan.tanggal', $keyword);
                 } else {
-                    $query->where('tanggal', 'like', "%{$keyword}%");
+                    $query->where('kasbank_penerimaan.tanggal', 'like', "%{$keyword}%");
                 }
             })
             ->filterColumn('coa_display', function ($query, $keyword) {
@@ -71,35 +74,7 @@ class KasbankPenerimaanController extends Controller
                         ->orWhere('nama', 'like', "%{$keyword}%");
                 });
             })
-            ->order(function ($query) use ($request) {
-                $orders = $request->input('order', []);
-                if (empty($orders)) {
-                    $query->orderByDesc('tanggal')->orderByDesc('id');
-
-                    return;
-                }
-
-                $columns = $request->input('columns', []);
-                foreach ($orders as $order) {
-                    $colIdx = $order['column'] ?? null;
-                    $dir = strtolower($order['dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
-                    $colName = $columns[$colIdx]['name'] ?? $columns[$colIdx]['data'] ?? null;
-
-                    if ($colName === 'nomer') {
-                        $query->orderBy('nomer', $dir);
-                    } elseif ($colName === 'tanggal') {
-                        $query->orderBy('tanggal', $dir)->orderBy('id', $dir);
-                    } elseif ($colName === 'coa_id' || $colName === 'coa_display') {
-                        $query->join('coa', 'kasbank_penerimaan.coa_id', '=', 'coa.id')
-                            ->orderBy('coa.nama', $dir)
-                            ->select('kasbank_penerimaan.*');
-                    } elseif ($colName === 'total') {
-                        $query->orderBy('total', $dir);
-                    } elseif ($colName === 'keterangan') {
-                        $query->orderBy('keterangan', $dir);
-                    }
-                }
-            })
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('nomer_link', fn (KasbankPenerimaan $kasbankPenerimaan) => route('kasbank.penerimaan.edit', $kasbankPenerimaan))
             ->addColumn('edit_url', fn (KasbankPenerimaan $kasbankPenerimaan) => route('kasbank.penerimaan.edit', $kasbankPenerimaan))
             ->addColumn('print_url', fn (KasbankPenerimaan $kasbankPenerimaan) => route('kasbank.penerimaan.print', $kasbankPenerimaan))
@@ -210,6 +185,28 @@ class KasbankPenerimaanController extends Controller
             'ttdDirektur' => $printIdentity['ttdDirektur'],
             'ttdKabag' => $printIdentity['ttdKabag'],
         ]);
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $sortCoa = function (Builder $q, string $dir): void {
+            $this->joinSortRelation($q, 'kasbank_penerimaan', 'coa as sort_coa', 'kasbank_penerimaan.coa_id', 'sort_coa.id');
+            $q->orderBy('sort_coa.nama', $dir)->orderBy('sort_coa.kode', $dir);
+        };
+
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer' => fn (Builder $q, string $dir) => $q->orderBy('kasbank_penerimaan.nomer', $dir),
+                'tanggal' => fn (Builder $q, string $dir) => $q->orderBy('kasbank_penerimaan.tanggal', $dir)->orderBy('kasbank_penerimaan.id', $dir),
+                'coa_id' => $sortCoa,
+                'coa_display' => $sortCoa,
+                'total' => fn (Builder $q, string $dir) => $q->orderBy('kasbank_penerimaan.total', $dir),
+                'keterangan' => fn (Builder $q, string $dir) => $q->orderBy('kasbank_penerimaan.keterangan', $dir),
+            ],
+            fn (Builder $q) => $q->orderByDesc('kasbank_penerimaan.tanggal')->orderByDesc('kasbank_penerimaan.id'),
+        );
     }
 
     private function resolveDateRange(Request $request): array

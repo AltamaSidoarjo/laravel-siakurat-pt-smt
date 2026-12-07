@@ -28,9 +28,7 @@ class PenerimaanPendapatanService
                 'pelanggan:id,kode_pelanggan,nama_pelanggan',
                 'akunBank:id,kode,nama',
             ])
-            ->when($startDate !== null && $endDate !== null, fn (Builder $query) => $query->whereBetween('tanggal', [$startDate, $endDate]))
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id');
+            ->when($startDate !== null && $endDate !== null, fn (Builder $query) => $query->whereBetween('tanggal', [$startDate, $endDate]));
     }
 
     public function getCoaOptions(): Collection

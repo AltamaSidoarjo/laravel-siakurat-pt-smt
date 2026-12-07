@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bridging;
 
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bridging\BulkDeleteBridgingPembelianRequest;
 use App\Http\Requests\Bridging\ImportPembelianNonMedisRequest;
@@ -18,6 +19,8 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BridgingPembelianController extends Controller
 {
+    use AppliesDataTableSorting;
+
     public function __construct(
         private readonly BridgingPembelianService $bridgingPembelianService,
     ) {
@@ -49,6 +52,7 @@ class BridgingPembelianController extends Controller
             ->filter(function (EloquentBuilder $query) use ($request) {
                 $this->applyImportedDataTableSearch($query, $request);
             }, false)
+            ->order(fn (EloquentBuilder $query) => $this->applyImportedDataTableOrder($query, $request))
             ->addColumn('checkbox', fn (FakturPembelian $item) => $item->nomer_faktur)
             ->addColumn('tanggal_faktur_display', fn (FakturPembelian $item) => optional($item->tanggal_faktur)->format('Y-m-d'))
             ->addColumn('tanggal_jatuh_tempo_display', fn (FakturPembelian $item) => optional($item->tanggal_jatuh_tempo)->format('Y-m-d'))
@@ -149,6 +153,33 @@ class BridgingPembelianController extends Controller
         $endDate = $request->date('endDate')?->format('Y-m-d') ?? now()->format('Y-m-d');
 
         return [$startDate, $endDate];
+    }
+
+    private function applyImportedDataTableOrder(EloquentBuilder $query, Request $request): void
+    {
+        $sortSupplier = function (EloquentBuilder $q, string $dir): void {
+            $this->joinSortRelation($q, 'faktur_pembelian', 'supplier as sort_supplier', 'faktur_pembelian.supplier_id', 'sort_supplier.id');
+            $q->orderBy('sort_supplier.nama_supplier', $dir)->orderBy('faktur_pembelian.id', $dir);
+        };
+
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer_faktur' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.nomer_faktur', $dir),
+                'tanggal_faktur' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.tanggal_faktur', $dir)->orderBy('faktur_pembelian.id', $dir),
+                'tanggal_faktur_display' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.tanggal_faktur', $dir)->orderBy('faktur_pembelian.id', $dir),
+                'tanggal_jatuh_tempo' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.tanggal_jatuh_tempo', $dir)->orderBy('faktur_pembelian.id', $dir),
+                'tanggal_jatuh_tempo_display' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.tanggal_jatuh_tempo', $dir)->orderBy('faktur_pembelian.id', $dir),
+                'supplier.nama_supplier' => $sortSupplier,
+                'nama_supplier' => $sortSupplier,
+                'kode_bangsal' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.kode_bangsal', $dir),
+                'kategori_faktur' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.kategori_faktur', $dir),
+                'grandtotal' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.grandtotal', $dir),
+                'grandtotal_display' => fn (EloquentBuilder $q, string $dir) => $q->orderBy('faktur_pembelian.grandtotal', $dir),
+            ],
+            fn (EloquentBuilder $q) => $q->orderByDesc('faktur_pembelian.tanggal_faktur')->orderByDesc('faktur_pembelian.id'),
+        );
     }
 
     private function applyImportedDataTableSearch(EloquentBuilder $query, Request $request): void

@@ -28,9 +28,7 @@ class KasbankPenerimaanService
     {
         return KasbankPenerimaan::query()
             ->with('coa:id,kode,nama')
-            ->betweenDates($startDate, $endDate)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id');
+            ->betweenDates($startDate, $endDate);
     }
 
     /**

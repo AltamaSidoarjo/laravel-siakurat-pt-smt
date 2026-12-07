@@ -185,7 +185,7 @@
                     { data: 'nomer_faktur', name: 'nomer_faktur' },
                     { data: 'tanggal_faktur_display', name: 'tanggal_faktur' },
                     { data: 'tanggal_jatuh_tempo_display', name: 'tanggal_jatuh_tempo' },
-                    { data: 'nama_supplier', name: 'supplier.nama_supplier', orderable: false },
+                    { data: 'nama_supplier', name: 'supplier.nama_supplier' },
                     { data: 'kode_bangsal', name: 'kode_bangsal' },
                     { data: 'kategori_faktur', name: 'kategori_faktur' },
                     { data: 'grandtotal_display', name: 'grandtotal', className: 'text-end' }

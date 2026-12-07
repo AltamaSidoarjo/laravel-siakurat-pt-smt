@@ -203,4 +203,67 @@ class KasbankPembayaranIndexTest extends TestCase
         $this->assertSame(2, $summary['total_count']);
         $this->assertSame(1000000.0, $summary['total_nominal']);
     }
+
+    public function test_load_data_supports_dynamic_sorting_including_coa_relation(): void
+    {
+        $coaAlpha = Coa::query()->create([
+            'kode' => '1103',
+            'nama' => 'Akun Alpha',
+            'status_aktif' => 1,
+            'is_postable' => true,
+        ]);
+
+        $first = KasbankPembayaran::query()->create([
+            'coa_id' => $this->coaBank->id, // Kas Operasional
+            'nomer' => 'BKK-001',
+            'tanggal' => '2026-10-12',
+            'total' => 500000,
+            'keterangan' => 'Zebra',
+        ]);
+
+        $second = KasbankPembayaran::query()->create([
+            'coa_id' => $coaAlpha->id, // Akun Alpha
+            'nomer' => 'BKK-002',
+            'tanggal' => '2026-10-02',
+            'total' => 2000000,
+            'keterangan' => 'Alpha',
+        ]);
+
+        $columns = [
+            0 => ['data' => 'nomer', 'name' => 'nomer'],
+            1 => ['data' => 'tanggal', 'name' => 'tanggal'],
+            2 => ['data' => 'coa_display', 'name' => 'coa_id'],
+            3 => ['data' => 'total', 'name' => 'total'],
+            4 => ['data' => 'keterangan', 'name' => 'keterangan'],
+        ];
+
+        $resTanggalAsc = $this->actingAs($this->user)->getJson(route('kasbank.pembayaran.load-data', [
+            'startDate' => '2026-10-01',
+            'endDate' => '2026-10-31',
+            'columns' => $columns,
+            'order' => [['column' => 1, 'dir' => 'asc']],
+        ]));
+        $resTanggalAsc->assertOk();
+        $this->assertSame(['BKK-002', 'BKK-001'], array_column($resTanggalAsc->json('data'), 'nomer'));
+
+        $resTotalDesc = $this->actingAs($this->user)->getJson(route('kasbank.pembayaran.load-data', [
+            'startDate' => '2026-10-01',
+            'endDate' => '2026-10-31',
+            'columns' => $columns,
+            'order' => [['column' => 3, 'dir' => 'desc']],
+        ]));
+        $resTotalDesc->assertOk();
+        $this->assertSame(['BKK-002', 'BKK-001'], array_column($resTotalDesc->json('data'), 'nomer'));
+
+        $resCoaAsc = $this->actingAs($this->user)->getJson(route('kasbank.pembayaran.load-data', [
+            'startDate' => '2026-10-01',
+            'endDate' => '2026-10-31',
+            'columns' => $columns,
+            'order' => [['column' => 2, 'dir' => 'asc']],
+        ]));
+        $resCoaAsc->assertOk();
+        $this->assertSame(['BKK-002', 'BKK-001'], array_column($resCoaAsc->json('data'), 'nomer'));
+        $this->assertStringContainsString("pembayaran/{$second->id}/edit", $resCoaAsc->json('data.0.edit_url'));
+        $this->assertStringContainsString("pembayaran/{$first->id}/edit", $resCoaAsc->json('data.1.edit_url'));
+    }
 }

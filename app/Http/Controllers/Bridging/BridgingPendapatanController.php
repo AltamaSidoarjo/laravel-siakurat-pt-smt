@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Bridging;
 
 use App\Exceptions\BillingApiException;
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bridging\BulkDeletePendapatanRequest;
@@ -26,6 +27,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BridgingPendapatanController extends Controller
 {
+    use AppliesDataTableSorting;
     use StreamsCsvExport;
 
     public function __construct(
@@ -81,6 +83,7 @@ class BridgingPendapatanController extends Controller
             ->filter(function (Builder $query) use ($request) {
                 $this->applyDataTableSearch($query, $request);
             }, false)
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('checkbox', fn (SimrsImportPendapatan $item) => $item->nomer_billing)
             ->addColumn('tanggal_reg_display', fn (SimrsImportPendapatan $item) => optional($item->tanggal_reg)->format('Y-m-d'))
             ->addColumn('total_tagihan_display', fn (SimrsImportPendapatan $item) => number_format((float) $item->total_tagihan, 0, ',', '.'))
@@ -303,6 +306,28 @@ class BridgingPendapatanController extends Controller
             BillingPendapatanApiService::IGD,
             BillingPendapatanApiService::RAWAT_INAP,
         ], true) ? $jenisLayanan : BillingPendapatanApiService::RAWAT_JALAN;
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer_billing' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.nomer_billing', $dir),
+                'tanggal_reg' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.tanggal_reg', $dir)->orderBy('simrs_import_pendapatan.id', $dir),
+                'tanggal_reg_display' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.tanggal_reg', $dir)->orderBy('simrs_import_pendapatan.id', $dir),
+                'nama_pasien' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.nama_pasien', $dir),
+                'dokter' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.dokter', $dir),
+                'poli' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.poli', $dir),
+                'status_layanan' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.status_layanan', $dir),
+                'penjamin' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.penjamin', $dir),
+                'total_tagihan' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.total_tagihan', $dir),
+                'total_tagihan_display' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.total_tagihan', $dir),
+                'import_ke' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan.import_ke', $dir),
+            ],
+            fn (Builder $q) => $q->orderByDesc('simrs_import_pendapatan.tanggal_reg')->orderByDesc('simrs_import_pendapatan.id'),
+        );
     }
 
     private function applyDataTableSearch(Builder $query, Request $request): void

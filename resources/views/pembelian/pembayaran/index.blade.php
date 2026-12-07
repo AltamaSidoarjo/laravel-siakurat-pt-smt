@@ -150,8 +150,7 @@
                     },
                     {
                         data: 'keterangan',
-                        name: 'keterangan',
-                        orderable: false
+                        name: 'keterangan'
                     },
                     {
                         data: 'print_link',

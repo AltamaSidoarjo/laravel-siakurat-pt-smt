@@ -125,8 +125,7 @@
                     },
                     {
                         data: 'keterangan',
-                        name: 'keterangan',
-                        orderable: false
+                        name: 'keterangan'
                     }
                 ]
             });

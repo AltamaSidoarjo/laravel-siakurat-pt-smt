@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Bridging;
 
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bridging\BulkDeletePendapatanObatRequest;
 use App\Http\Requests\Bridging\ImportPendapatanObatRequest;
@@ -16,6 +17,8 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BridgingPendapatanObatController extends Controller
 {
+    use AppliesDataTableSorting;
+
     public function __construct(
         private readonly BridgingPendapatanObatService $bridgingPendapatanObatService,
     ) {
@@ -47,6 +50,7 @@ class BridgingPendapatanObatController extends Controller
             ->filter(function (Builder $query) use ($request) {
                 $this->applyDataTableSearch($query, $request);
             }, false)
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('checkbox', fn (SimrsImportPendapatanJualObat $item) => $item->nomer_transaksi)
             ->addColumn('tanggal_display', fn (SimrsImportPendapatanJualObat $item) => optional($item->tanggal)->format('Y-m-d'))
             ->addColumn('grandtotal_display', fn (SimrsImportPendapatanJualObat $item) => number_format((float) $item->grandtotal, 0, ',', '.'))
@@ -107,6 +111,25 @@ class BridgingPendapatanObatController extends Controller
         $endDate = $request->date('endDate')?->format('Y-m-d') ?? now()->format('Y-m-d');
 
         return [$startDate, $endDate];
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer_transaksi' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.nomer_transaksi', $dir),
+                'tanggal' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.tanggal', $dir)->orderBy('simrs_import_pendapatan_jual_obat.id', $dir),
+                'tanggal_display' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.tanggal', $dir)->orderBy('simrs_import_pendapatan_jual_obat.id', $dir),
+                'nama_pelanggan' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.nama_pelanggan', $dir),
+                'jenis_jual' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.jenis_jual', $dir),
+                'keterangan' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.keterangan', $dir),
+                'grandtotal' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.grandtotal', $dir),
+                'grandtotal_display' => fn (Builder $q, string $dir) => $q->orderBy('simrs_import_pendapatan_jual_obat.grandtotal', $dir),
+            ],
+            fn (Builder $q) => $q->orderByDesc('simrs_import_pendapatan_jual_obat.tanggal')->orderByDesc('simrs_import_pendapatan_jual_obat.id'),
+        );
     }
 
     private function applyDataTableSearch(Builder $query, Request $request): void

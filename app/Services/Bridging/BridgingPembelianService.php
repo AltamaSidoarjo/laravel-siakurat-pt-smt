@@ -33,9 +33,7 @@ class BridgingPembelianService
     {
         return FakturPembelian::query()
             ->with('supplier:id,nama_supplier')
-            ->betweenDates($startDate, $endDate)
-            ->orderByDesc('tanggal_faktur')
-            ->orderByDesc('id');
+            ->betweenDates($startDate, $endDate);
     }
 
     public function getKandidatPembelianObat(string $startDate, string $endDate): Collection

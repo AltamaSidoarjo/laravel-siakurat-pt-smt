@@ -68,6 +68,45 @@ class BridgingPembelianDataTableTest extends TestCase
             ->assertJsonPath('grandTotal', 0);
     }
 
+    public function test_imported_data_supports_dynamic_sorting_including_supplier(): void
+    {
+        $this->seedImportedInvoices();
+
+        $columns = [
+            1 => ['data' => 'nomer_faktur', 'name' => 'nomer_faktur'],
+            2 => ['data' => 'tanggal_faktur_display', 'name' => 'tanggal_faktur'],
+            4 => ['data' => 'nama_supplier', 'name' => 'supplier.nama_supplier'],
+            7 => ['data' => 'grandtotal_display', 'name' => 'grandtotal'],
+        ];
+
+        $resTanggalAsc = $this->getImportedData([
+            'startDate' => '2026-05-01',
+            'endDate' => '2026-05-31',
+            'columns' => $columns,
+            'order' => [['column' => 2, 'dir' => 'asc']],
+        ]);
+        $resTanggalAsc->assertOk();
+        $this->assertSame(['INV-001', 'INV-002', 'INV-003'], array_column($resTanggalAsc->json('data'), 'nomer_faktur'));
+
+        $resGrandtotalDesc = $this->getImportedData([
+            'startDate' => '2026-05-01',
+            'endDate' => '2026-05-31',
+            'columns' => $columns,
+            'order' => [['column' => 7, 'dir' => 'desc']],
+        ]);
+        $resGrandtotalDesc->assertOk();
+        $this->assertSame(['INV-002', 'INV-003', 'INV-001'], array_column($resGrandtotalDesc->json('data'), 'nomer_faktur'));
+
+        $resSupplierDesc = $this->getImportedData([
+            'startDate' => '2026-05-01',
+            'endDate' => '2026-05-31',
+            'columns' => $columns,
+            'order' => [['column' => 4, 'dir' => 'desc']],
+        ]);
+        $resSupplierDesc->assertOk();
+        $this->assertSame('Sumber Waras', $resSupplierDesc->json('data.0.nama_supplier'));
+    }
+
     private function getImportedData(array $overrides)
     {
         return $this

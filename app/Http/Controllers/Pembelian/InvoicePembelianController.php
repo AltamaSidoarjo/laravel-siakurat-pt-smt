@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pembelian;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pembelian\ImportInvoicePembelianRequest;
 use App\Http\Requests\Pembelian\StoreInvoicePembelianRequest;
@@ -13,6 +14,7 @@ use App\Services\Pembelian\InvoicePembelianImportService;
 use App\Services\Pembelian\InvoicePembelianService;
 use App\Services\PreferensiPerusahaanService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +28,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class InvoicePembelianController extends Controller
 {
+    use AppliesDataTableSorting;
     use StreamsCsvExport;
 
     public function __construct(
@@ -57,6 +60,7 @@ class InvoicePembelianController extends Controller
         return DataTables::eloquent($query)
             ->editColumn('tanggal_faktur', fn (FakturPembelian $fakturPembelian) => optional($fakturPembelian->tanggal_faktur)->format('Y-m-d'))
             ->editColumn('tanggal_jatuh_tempo', fn (FakturPembelian $fakturPembelian) => optional($fakturPembelian->tanggal_jatuh_tempo)->format('Y-m-d'))
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('nomer_link', fn (FakturPembelian $fakturPembelian) => route('pembelian.invoice.read', $fakturPembelian))
             ->addColumn('nama_supplier', fn (FakturPembelian $fakturPembelian) => $fakturPembelian->supplier?->nama_supplier)
             ->addColumn('grandtotal_display', fn (FakturPembelian $fakturPembelian) => number_format((float) $fakturPembelian->grandtotal, 0, ',', '.'))
@@ -224,6 +228,33 @@ class InvoicePembelianController extends Controller
             'payableCoaOptions' => $this->invoicePembelianService->getPayableCoaOptions(),
             'purchasingCoaOptions' => $this->invoicePembelianService->getPurchasingCoaOptions(),
         ];
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $sortSupplier = function (Builder $q, string $dir): void {
+            $this->joinSortRelation($q, 'faktur_pembelian', 'supplier as sort_supplier', 'faktur_pembelian.supplier_id', 'sort_supplier.id');
+            $q->orderBy('sort_supplier.nama_supplier', $dir)->orderBy('faktur_pembelian.id', $dir);
+        };
+
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer_faktur' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.nomer_faktur', $dir),
+                'tanggal_faktur' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.tanggal_faktur', $dir)->orderBy('faktur_pembelian.id', $dir),
+                'tanggal_jatuh_tempo' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.tanggal_jatuh_tempo', $dir)->orderBy('faktur_pembelian.id', $dir),
+                'supplier.nama_supplier' => $sortSupplier,
+                'nama_supplier' => $sortSupplier,
+                'grandtotal' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.grandtotal', $dir),
+                'grandtotal_display' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.grandtotal', $dir),
+                'sudah_terbayar' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.sudah_terbayar', $dir),
+                'sudah_terbayar_display' => fn (Builder $q, string $dir) => $q->orderBy('faktur_pembelian.sudah_terbayar', $dir),
+                'status_proses' => fn (Builder $q, string $dir) => $q->orderByRaw("CASE WHEN COALESCE(faktur_pembelian.sudah_terbayar, 0) >= COALESCE(faktur_pembelian.grandtotal, 0) THEN 1 ELSE 0 END {$dir}"),
+                'status_text' => fn (Builder $q, string $dir) => $q->orderByRaw("CASE WHEN COALESCE(faktur_pembelian.sudah_terbayar, 0) >= COALESCE(faktur_pembelian.grandtotal, 0) THEN 1 ELSE 0 END {$dir}"),
+            ],
+            fn (Builder $q) => $q->orderByDesc('faktur_pembelian.tanggal_faktur')->orderByDesc('faktur_pembelian.id'),
+        );
     }
 
     private function actor(): string

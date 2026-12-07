@@ -138,7 +138,6 @@
                         data: 'status_text',
                         name: 'status_proses',
                         className: 'text-center',
-                        orderable: false,
                         searchable: false,
                         render: function (data) {
                             if (data === 'Sudah Lunas') {

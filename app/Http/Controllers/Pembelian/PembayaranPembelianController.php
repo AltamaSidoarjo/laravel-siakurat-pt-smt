@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pembelian;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pembelian\ImportPembayaranPembelianRequest;
 use App\Http\Requests\Pembelian\StorePembayaranPembelianRequest;
@@ -13,6 +14,7 @@ use App\Services\Pembelian\PembayaranPembelianImportService;
 use App\Services\Pembelian\PembayaranPembelianService;
 use App\Services\PreferensiPerusahaanService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PembayaranPembelianController extends Controller
 {
+    use AppliesDataTableSorting;
     use StreamsCsvExport;
     public function __construct(
         private readonly PembayaranPembelianService $pembayaranPembelianService,
@@ -54,6 +57,7 @@ class PembayaranPembelianController extends Controller
 
         return DataTables::eloquent($query)
             ->editColumn('tanggal', fn (PembayaranPembelian $item) => optional($item->tanggal)->format('Y-m-d'))
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('supplier_display', fn (PembayaranPembelian $item) => trim(($item->supplier?->kode_supplier ?? '').' - '.($item->supplier?->nama_supplier ?? '')))
             ->addColumn('akun_bank_display', fn (PembayaranPembelian $item) => trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')))
             ->addColumn('total_bayar_display', fn (PembayaranPembelian $item) => number_format((float) $item->total_bayar, 0, ',', '.'))
@@ -61,6 +65,38 @@ class PembayaranPembelianController extends Controller
             ->addColumn('nomer_link', fn (PembayaranPembelian $item) => route('pembelian.pembayaran.edit', $item))
             ->addColumn('print_link', fn (PembayaranPembelian $item) => route('pembelian.pembayaran.print', $item))
             ->toJson();
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $sortSupplier = function (Builder $q, string $dir): void {
+            $this->joinSortRelation($q, 'pembayaran_pembelian', 'supplier as sort_supplier', 'pembayaran_pembelian.supplier_id', 'sort_supplier.id');
+            $q->orderBy('sort_supplier.nama_supplier', $dir)->orderBy('sort_supplier.kode_supplier', $dir);
+        };
+
+        $sortAkunBank = function (Builder $q, string $dir): void {
+            $this->joinSortRelation($q, 'pembayaran_pembelian', 'coa as sort_akun_bank', 'pembayaran_pembelian.akun_bank_id', 'sort_akun_bank.id');
+            $q->orderBy('sort_akun_bank.nama', $dir)->orderBy('sort_akun_bank.kode', $dir);
+        };
+
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer_pembayaran' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.nomer_pembayaran', $dir),
+                'tanggal' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.tanggal', $dir)->orderBy('pembayaran_pembelian.id', $dir),
+                'supplier.nama_supplier' => $sortSupplier,
+                'supplier_display' => $sortSupplier,
+                'akunBank.nama' => $sortAkunBank,
+                'akun_bank_display' => $sortAkunBank,
+                'total_bayar' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.total_bayar', $dir),
+                'total_bayar_display' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.total_bayar', $dir),
+                'potongan_admin' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.potongan_admin', $dir),
+                'potongan_admin_display' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.potongan_admin', $dir),
+                'keterangan' => fn (Builder $q, string $dir) => $q->orderBy('pembayaran_pembelian.keterangan', $dir),
+            ],
+            fn (Builder $q) => $q->orderByDesc('pembayaran_pembelian.tanggal')->orderByDesc('pembayaran_pembelian.id'),
+        );
     }
 
     public function exportCsv(Request $request): StreamedResponse

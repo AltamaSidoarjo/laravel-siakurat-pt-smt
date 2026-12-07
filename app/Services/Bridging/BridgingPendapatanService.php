@@ -55,9 +55,7 @@ class BridgingPendapatanService
         return SimrsImportPendapatan::query()
             ->betweenDates($startDate, $endDate)
             ->when($poli, fn (Builder $query) => $query->where('poli', 'like', '%'.$poli.'%'))
-            ->when($penjamin, fn (Builder $query) => $query->where('penjamin', 'like', '%'.$penjamin.'%'))
-            ->orderByDesc('tanggal_reg')
-            ->orderByDesc('id');
+            ->when($penjamin, fn (Builder $query) => $query->where('penjamin', 'like', '%'.$penjamin.'%'));
     }
 
     public function imporBanyak(

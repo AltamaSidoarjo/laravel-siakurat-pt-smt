@@ -150,6 +150,40 @@ class BridgingPendapatanDataTableTest extends TestCase
             ->assertJsonPath('grandTotal', 3000);
     }
 
+    public function test_imported_data_supports_dynamic_sorting(): void
+    {
+        $this->seedImportedPendapatanRows();
+
+        $columns = [
+            1 => ['data' => 'nomer_billing', 'name' => 'nomer_billing'],
+            2 => ['data' => 'tanggal_reg_display', 'name' => 'tanggal_reg'],
+            3 => ['data' => 'nama_pasien', 'name' => 'nama_pasien'],
+            8 => ['data' => 'total_tagihan_display', 'name' => 'total_tagihan'],
+        ];
+
+        $resAsc = $this->actingAs($this->makeUser())
+            ->get(route('bridging.pendapatan.load-imported-data', $this->dataTableRequest([
+                'startDate' => '2026-05-01',
+                'endDate' => '2026-05-31',
+                'columns' => $columns,
+                'order' => [['column' => 2, 'dir' => 'asc']],
+            ])));
+
+        $resAsc->assertOk();
+        $this->assertSame(['BILL-001', 'BILL-002', 'BILL-003'], array_column($resAsc->json('data'), 'nomer_billing'));
+
+        $resTagihanDesc = $this->actingAs($this->makeUser())
+            ->get(route('bridging.pendapatan.load-imported-data', $this->dataTableRequest([
+                'startDate' => '2026-05-01',
+                'endDate' => '2026-05-31',
+                'columns' => $columns,
+                'order' => [['column' => 8, 'dir' => 'desc']],
+            ])));
+
+        $resTagihanDesc->assertOk();
+        $this->assertSame(['BILL-003', 'BILL-002', 'BILL-001'], array_column($resTagihanDesc->json('data'), 'nomer_billing'));
+    }
+
     private function makeUser(): User
     {
         return User::factory()->make([

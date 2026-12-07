@@ -30,9 +30,7 @@ class PembayaranPembelianService
                 'akunBank:id,kode,nama',
                 'akunPotonganAdmin:id,kode,nama',
             ])
-            ->betweenDates($startDate, $endDate)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id');
+            ->betweenDates($startDate, $endDate);
     }
 
     public function getCoaOptions(): Collection

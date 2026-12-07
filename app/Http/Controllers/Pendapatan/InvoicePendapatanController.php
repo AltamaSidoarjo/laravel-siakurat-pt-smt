@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Pendapatan;
 
 use App\Exceptions\BillingApiException;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pendapatan\StoreInvoicePendapatanRequest;
 use App\Http\Requests\Pendapatan\UpdateInvoicePendapatanRequest;
 use App\Models\FakturPenjualan;
 use App\Services\Bridging\BillingPendapatanApiService;
 use App\Services\Pendapatan\InvoicePendapatanService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +22,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class InvoicePendapatanController extends Controller
 {
+    use AppliesDataTableSorting;
     use StreamsCsvExport;
     public function __construct(
         private readonly InvoicePendapatanService $invoicePendapatanService,
@@ -48,6 +51,7 @@ class InvoicePendapatanController extends Controller
 
         return DataTables::eloquent($query)
             ->editColumn('tanggal_faktur', fn (FakturPenjualan $fakturPenjualan) => optional($fakturPenjualan->tanggal_faktur)->format('Y-m-d'))
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('nomer_link', fn (FakturPenjualan $fakturPenjualan) => route('pendapatan.invoice.read', $fakturPenjualan))
             ->addColumn('nominal', fn (FakturPenjualan $fakturPenjualan) => number_format((float) $fakturPenjualan->grandtotal, 0, ',', '.'))
             ->addColumn('sudah_bayar', fn (FakturPenjualan $fakturPenjualan) => number_format((float) $fakturPenjualan->sudah_terbayar, 0, ',', '.'))
@@ -164,6 +168,31 @@ class InvoicePendapatanController extends Controller
             'poliOptions' => $poliOptions,
             'apiOptionsError' => $apiOptionsError,
         ];
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomor_faktur' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.nomor_faktur', $dir),
+                'tanggal_faktur' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.tanggal_faktur', $dir)->orderBy('faktur_penjualan.id', $dir),
+                'nama_dokter' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.nama_dokter', $dir),
+                'nomer_rekam_medis' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.nomer_rekam_medis', $dir),
+                'nama_pasien' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.nama_pasien', $dir),
+                'nama_poli' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.nama_poli', $dir),
+                'nama_penjamin' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.nama_penjamin', $dir),
+                'grandtotal' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.grandtotal', $dir),
+                'nominal' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.grandtotal', $dir),
+                'sudah_terbayar' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.sudah_terbayar', $dir),
+                'sudah_bayar' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.sudah_terbayar', $dir),
+                'kurang_bayar' => fn (Builder $q, string $dir) => $q->orderByRaw("(COALESCE(faktur_penjualan.grandtotal, 0) - COALESCE(faktur_penjualan.sudah_terbayar, 0)) {$dir}"),
+                'status_proses' => fn (Builder $q, string $dir) => $q->orderByRaw("CASE WHEN COALESCE(faktur_penjualan.sudah_terbayar, 0) >= COALESCE(faktur_penjualan.grandtotal, 0) THEN 1 ELSE 0 END {$dir}"),
+                'status_text' => fn (Builder $q, string $dir) => $q->orderByRaw("CASE WHEN COALESCE(faktur_penjualan.sudah_terbayar, 0) >= COALESCE(faktur_penjualan.grandtotal, 0) THEN 1 ELSE 0 END {$dir}"),
+            ],
+            fn (Builder $q) => $q->orderByDesc('faktur_penjualan.tanggal_faktur')->orderByDesc('faktur_penjualan.id'),
+        );
     }
 
     private function actor(): string

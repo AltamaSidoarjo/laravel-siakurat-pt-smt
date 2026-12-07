@@ -154,14 +154,12 @@
                         data: 'kurang_bayar',
                         name: 'kurang_bayar',
                         className: 'text-end',
-                        orderable: false,
                         searchable: false
                     },
                     {
                         data: 'status_text',
                         name: 'status_proses',
                         className: 'text-center',
-                        orderable: false,
                         searchable: false,
                         render: function (data) {
                             if (data === 'Sudah Lunas') {

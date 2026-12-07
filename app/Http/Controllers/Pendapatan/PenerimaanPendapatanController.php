@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pendapatan;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\AppliesDataTableSorting;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pendapatan\StorePenerimaanPendapatanRequest;
 use App\Http\Requests\Pendapatan\UpdatePenerimaanPendapatanRequest;
@@ -10,6 +11,7 @@ use App\Models\PenerimaanPenjualan;
 use App\Services\Pendapatan\PenerimaanPendapatanService;
 use App\Services\PreferensiPerusahaanService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +22,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PenerimaanPendapatanController extends Controller
 {
+    use AppliesDataTableSorting;
     use StreamsCsvExport;
     public function __construct(
         private readonly PenerimaanPendapatanService $penerimaanPendapatanService,
@@ -45,6 +48,7 @@ class PenerimaanPendapatanController extends Controller
 
         return DataTables::eloquent($query)
             ->editColumn('tanggal', fn (PenerimaanPenjualan $item) => optional($item->tanggal)->format('Y-m-d'))
+            ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('pelanggan_display', fn (PenerimaanPenjualan $item) => trim(($item->pelanggan?->kode_pelanggan ?? '').' - '.($item->pelanggan?->nama_pelanggan ?? '')))
             ->addColumn('akun_bank_display', fn (PenerimaanPenjualan $item) => trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')))
             ->addColumn('jumlah_pembayaran_display', fn (PenerimaanPenjualan $item) => number_format((float) $item->jumlah_pembayaran, 0, ',', '.'))
@@ -56,6 +60,36 @@ class PenerimaanPendapatanController extends Controller
     {
         $data = $request->validate(['startDate' => ['required', 'date_format:Y-m-d'], 'endDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:startDate']]);
         return $this->streamCsvExport($request, $this->penerimaanPendapatanService->getIndexQuery($data['startDate'], $data['endDate']), 'penerimaan-pendapatan', ['Nomor', 'Tanggal', 'Penjamin', 'Akun Bank', 'Jumlah Pembayaran', 'Keterangan'], fn (PenerimaanPenjualan $item) => [(string) $item->nomer, optional($item->tanggal)->format('Y-m-d'), trim(($item->pelanggan?->kode_pelanggan ?? '').' - '.($item->pelanggan?->nama_pelanggan ?? '')), trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')), $this->csvNumber($item->jumlah_pembayaran), (string) $item->keterangan]);
+    }
+
+    private function applyDataTableOrder(Builder $query, Request $request): void
+    {
+        $sortPelanggan = function (Builder $q, string $dir): void {
+            $this->joinSortRelation($q, 'penerimaan_penjualan', 'pelanggan as sort_pelanggan', 'penerimaan_penjualan.pelanggan_id', 'sort_pelanggan.id');
+            $q->orderBy('sort_pelanggan.nama_pelanggan', $dir)->orderBy('sort_pelanggan.kode_pelanggan', $dir);
+        };
+
+        $sortAkunBank = function (Builder $q, string $dir): void {
+            $this->joinSortRelation($q, 'penerimaan_penjualan', 'coa as sort_akun_bank', 'penerimaan_penjualan.akun_bank_id', 'sort_akun_bank.id');
+            $q->orderBy('sort_akun_bank.nama', $dir)->orderBy('sort_akun_bank.kode', $dir);
+        };
+
+        $this->applyDataTableSorting(
+            $query,
+            $request,
+            [
+                'nomer' => fn (Builder $q, string $dir) => $q->orderBy('penerimaan_penjualan.nomer', $dir),
+                'tanggal' => fn (Builder $q, string $dir) => $q->orderBy('penerimaan_penjualan.tanggal', $dir)->orderBy('penerimaan_penjualan.id', $dir),
+                'pelanggan.nama_pelanggan' => $sortPelanggan,
+                'pelanggan_display' => $sortPelanggan,
+                'akunBank.nama' => $sortAkunBank,
+                'akun_bank_display' => $sortAkunBank,
+                'jumlah_pembayaran' => fn (Builder $q, string $dir) => $q->orderBy('penerimaan_penjualan.jumlah_pembayaran', $dir),
+                'jumlah_pembayaran_display' => fn (Builder $q, string $dir) => $q->orderBy('penerimaan_penjualan.jumlah_pembayaran', $dir),
+                'keterangan' => fn (Builder $q, string $dir) => $q->orderBy('penerimaan_penjualan.keterangan', $dir),
+            ],
+            fn (Builder $q) => $q->orderByDesc('penerimaan_penjualan.tanggal')->orderByDesc('penerimaan_penjualan.id'),
+        );
     }
 
     private function resolveDateRange(Request $request): array
