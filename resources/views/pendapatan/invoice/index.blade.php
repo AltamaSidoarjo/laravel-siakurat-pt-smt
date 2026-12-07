@@ -66,6 +66,7 @@
                                                 <th>Sudah bayar</th>
                                                 <th>Kurang bayar</th>
                                                 <th>Status</th>
+                                                <th>Terakhir Diubah</th>
                                             </tr>
                                         </thead>
                                     </table>
@@ -167,6 +168,14 @@
                             }
 
                             return '<span class="badge bg-danger">Belum Lunas</span>';
+                        }
+                    },
+                    {
+                        data: 'updated_at',
+                        name: 'updated_at',
+                        searchable: false,
+                        render: function (data) {
+                            return data ?? '-';
                         }
                     }
                 ]

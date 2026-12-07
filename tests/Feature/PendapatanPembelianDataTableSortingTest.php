@@ -35,6 +35,7 @@ class PendapatanPembelianDataTableSortingTest extends TestCase
             'nama_penjamin' => 'Umum',
             'grandtotal' => 500000,
             'sudah_terbayar' => 500000,
+            'updated_at' => '2026-10-11 08:15:00',
         ]);
 
         FakturPenjualan::query()->forceCreate([
@@ -47,6 +48,7 @@ class PendapatanPembelianDataTableSortingTest extends TestCase
             'nama_penjamin' => 'BPJS',
             'grandtotal' => 1200000,
             'sudah_terbayar' => 200000,
+            'updated_at' => '2026-10-12 14:30:00',
         ]);
 
         $columns = [
@@ -56,6 +58,7 @@ class PendapatanPembelianDataTableSortingTest extends TestCase
             7 => ['data' => 'nominal', 'name' => 'grandtotal'],
             9 => ['data' => 'kurang_bayar', 'name' => 'kurang_bayar'],
             10 => ['data' => 'status_text', 'name' => 'status_proses'],
+            11 => ['data' => 'updated_at', 'name' => 'updated_at'],
         ];
 
         $user = $this->makeUser();
@@ -86,6 +89,42 @@ class PendapatanPembelianDataTableSortingTest extends TestCase
         ]));
         $resStatusDesc->assertOk();
         $this->assertSame(['INV-P-001', 'INV-P-002'], array_column($resStatusDesc->json('data'), 'nomor_faktur'));
+
+        $resUpdatedAtDesc = $this->actingAs($user)->getJson(route('pendapatan.invoice.load-data', [
+            'startDate' => '2026-10-01',
+            'endDate' => '2026-10-31',
+            'columns' => $columns,
+            'order' => [['column' => 11, 'dir' => 'desc']],
+        ]));
+        $resUpdatedAtDesc->assertOk();
+        $this->assertSame(['INV-P-002', 'INV-P-001'], array_column($resUpdatedAtDesc->json('data'), 'nomor_faktur'));
+        $this->assertSame(['2026-10-12 14:30', '2026-10-11 08:15'], array_column($resUpdatedAtDesc->json('data'), 'updated_at'));
+    }
+
+    public function test_invoice_pendapatan_export_csv_includes_updated_at_column(): void
+    {
+        FakturPenjualan::query()->forceCreate([
+            'nomor_faktur' => 'INV-P-001',
+            'tanggal_faktur' => '2026-10-10',
+            'nama_dokter' => 'Dr. Zeta',
+            'nomer_rekam_medis' => 'RM-02',
+            'nama_pasien' => 'Budi',
+            'nama_poli' => 'Poli Umum',
+            'nama_penjamin' => 'Umum',
+            'grandtotal' => 500000,
+            'sudah_terbayar' => 500000,
+            'updated_at' => '2026-10-11 08:15:00',
+        ]);
+
+        $response = $this->actingAs($this->makeUser())->get(route('pendapatan.invoice.export-csv', [
+            'startDate' => '2026-10-01',
+            'endDate' => '2026-10-31',
+        ]));
+
+        $response->assertOk();
+        $content = $response->streamedContent();
+        $this->assertStringContainsString('Terakhir Diubah', $content);
+        $this->assertStringContainsString('2026-10-11 08:15', $content);
     }
 
     public function test_penerimaan_pendapatan_load_data_supports_sorting_and_preserves_id_links(): void

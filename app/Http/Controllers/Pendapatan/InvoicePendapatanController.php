@@ -51,6 +51,7 @@ class InvoicePendapatanController extends Controller
 
         return DataTables::eloquent($query)
             ->editColumn('tanggal_faktur', fn (FakturPenjualan $fakturPenjualan) => optional($fakturPenjualan->tanggal_faktur)->format('Y-m-d'))
+            ->editColumn('updated_at', fn (FakturPenjualan $fakturPenjualan) => optional($fakturPenjualan->updated_at)->format('Y-m-d H:i'))
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('nomer_link', fn (FakturPenjualan $fakturPenjualan) => route('pendapatan.invoice.read', $fakturPenjualan))
             ->addColumn('nominal', fn (FakturPenjualan $fakturPenjualan) => number_format((float) $fakturPenjualan->grandtotal, 0, ',', '.'))
@@ -67,7 +68,7 @@ class InvoicePendapatanController extends Controller
     public function exportCsv(Request $request): StreamedResponse
     {
         $data = $request->validate(['startDate' => ['required', 'date_format:Y-m-d'], 'endDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:startDate']]);
-        return $this->streamCsvExport($request, $this->invoicePendapatanService->getIndexQuery($data['startDate'], $data['endDate']), 'invoice-pendapatan', ['Nomor', 'Tanggal', 'Dokter', 'No. RM', 'Pasien', 'Poli', 'Penjamin', 'Nominal', 'Sudah bayar', 'Kurang bayar', 'Status'], fn (FakturPenjualan $item) => [(string) $item->nomor_faktur, optional($item->tanggal_faktur)->format('Y-m-d'), (string) $item->dokter, (string) $item->nomer_rekam_medis, (string) $item->nama_pasien, (string) $item->poli, (string) $item->penjamin, $this->csvNumber($item->grandtotal), $this->csvNumber($item->sudah_terbayar), $this->csvNumber($item->grandtotal - $item->sudah_terbayar), (float) $item->sudah_terbayar >= (float) $item->grandtotal ? 'Sudah Lunas' : 'Belum Lunas']);
+        return $this->streamCsvExport($request, $this->invoicePendapatanService->getIndexQuery($data['startDate'], $data['endDate']), 'invoice-pendapatan', ['Nomor', 'Tanggal', 'Dokter', 'No. RM', 'Pasien', 'Poli', 'Penjamin', 'Nominal', 'Sudah bayar', 'Kurang bayar', 'Status', 'Terakhir Diubah'], fn (FakturPenjualan $item) => [(string) $item->nomor_faktur, optional($item->tanggal_faktur)->format('Y-m-d'), (string) $item->dokter, (string) $item->nomer_rekam_medis, (string) $item->nama_pasien, (string) $item->poli, (string) $item->penjamin, $this->csvNumber($item->grandtotal), $this->csvNumber($item->sudah_terbayar), $this->csvNumber($item->grandtotal - $item->sudah_terbayar), (float) $item->sudah_terbayar >= (float) $item->grandtotal ? 'Sudah Lunas' : 'Belum Lunas', optional($item->updated_at)->format('Y-m-d H:i') ?? '']);
     }
 
     public function read(FakturPenjualan $fakturPenjualan): View
@@ -190,6 +191,7 @@ class InvoicePendapatanController extends Controller
                 'kurang_bayar' => fn (Builder $q, string $dir) => $q->orderByRaw("(COALESCE(faktur_penjualan.grandtotal, 0) - COALESCE(faktur_penjualan.sudah_terbayar, 0)) {$dir}"),
                 'status_proses' => fn (Builder $q, string $dir) => $q->orderByRaw("CASE WHEN COALESCE(faktur_penjualan.sudah_terbayar, 0) >= COALESCE(faktur_penjualan.grandtotal, 0) THEN 1 ELSE 0 END {$dir}"),
                 'status_text' => fn (Builder $q, string $dir) => $q->orderByRaw("CASE WHEN COALESCE(faktur_penjualan.sudah_terbayar, 0) >= COALESCE(faktur_penjualan.grandtotal, 0) THEN 1 ELSE 0 END {$dir}"),
+                'updated_at' => fn (Builder $q, string $dir) => $q->orderBy('faktur_penjualan.updated_at', $dir)->orderBy('faktur_penjualan.id', $dir),
             ],
             fn (Builder $q) => $q->orderByDesc('faktur_penjualan.tanggal_faktur')->orderByDesc('faktur_penjualan.id'),
         );
