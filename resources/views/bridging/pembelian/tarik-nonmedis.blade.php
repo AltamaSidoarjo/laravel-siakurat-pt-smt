@@ -137,8 +137,22 @@
                     },
                     { data: 'no_faktur', name: 'no_faktur' },
                     { data: 'no_order', name: 'no_order' },
-                    { data: 'tgl_faktur', name: 'tgl_faktur' },
-                    { data: 'tgl_tempo', name: 'tgl_tempo' },
+                    {
+                        data: 'tgl_faktur',
+                        name: 'tgl_faktur',
+                        className: 'text-nowrap',
+                        render: function (data, type) {
+                            return type === 'display' ? window.formatDateId(data) : data;
+                        }
+                    },
+                    {
+                        data: 'tgl_tempo',
+                        name: 'tgl_tempo',
+                        className: 'text-nowrap',
+                        render: function (data, type) {
+                            return type === 'display' ? window.formatDateId(data) : data;
+                        }
+                    },
                     { data: 'nama_suplier', name: 'nama_suplier' },
                     { data: 'status', name: 'status' },
                     {

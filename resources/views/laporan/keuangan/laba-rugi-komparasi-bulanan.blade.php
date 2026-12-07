@@ -870,6 +870,29 @@
             background-color: #f8fafc !important;
         }
 
+        @media screen {
+            .table-komparasi tbody td,
+            .table-komparasi tbody th,
+            .table-komparasi tfoot td,
+            .table-komparasi tfoot th {
+                font-size: calc(0.85rem - 2px);
+            }
+
+            .table-komparasi tr.subsection-header-row td {
+                font-size: calc(0.8rem - 2px);
+            }
+
+            .table-komparasi tr.row-laba-bersih td,
+            .table-komparasi tr.row-laba-bersih--positive td,
+            .table-komparasi tr.row-laba-bersih--negative td {
+                font-size: calc(0.95rem - 2px);
+            }
+
+            .table-komparasi tbody .growth-val {
+                font-size: calc(0.725rem - 2px);
+            }
+        }
+
         /* ─── Media Print Bersih ─────────────────────────────────────── */
         @media print {
             @page {

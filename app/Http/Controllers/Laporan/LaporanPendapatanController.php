@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Laporan;
 
 use App\Exceptions\BillingApiException;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Laporan\BukuPembantuPiutangMutasiRequest;
 use App\Http\Requests\Laporan\BukuPembantuPiutangRequest;
@@ -20,6 +21,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class LaporanPendapatanController extends Controller
 {
+    use FormatsDataTableDates;
     public function __construct(
         private readonly LaporanPendapatanService $laporanPendapatanService,
         private readonly BillingPendapatanApiService $billingPendapatanApiService,
@@ -104,7 +106,7 @@ class LaporanPendapatanController extends Controller
             ->filter(function (QueryBuilder $query) use ($search): void {
                 $this->laporanPendapatanService->applyPendapatanDokterSearch($query, $search);
             }, false)
-            ->editColumn('tanggal', fn (object $row) => Carbon::parse($row->tanggal)->format('Y-m-d'))
+            ->editColumn('tanggal', fn (object $row) => $this->formatDataTableDate($row->tanggal))
             ->editColumn('jumlah_billing', fn (object $row) => (int) $row->jumlah_billing)
             ->editColumn('total_pendapatan', fn (object $row) => number_format((float) $row->total_pendapatan, 0, ',', '.'))
             ->with('totalBilling', $summary['totalBilling'])
@@ -375,7 +377,7 @@ class LaporanPendapatanController extends Controller
             ->filter(function (Builder $query) use ($request) {
                 $this->applyKunjunganDataTableSearch($query, $request);
             }, false)
-            ->editColumn('tanggal_reg', fn ($row) => optional($row->tanggal_reg)->format('Y-m-d'))
+            ->editColumn('tanggal_reg', fn ($row) => $this->formatDataTableDate($row->tanggal_reg))
             ->editColumn('total_tagihan', fn ($row) => number_format((float) $row->total_tagihan, 0, ',', '.'))
             ->with('grandTotal', fn () => (float) $grandTotalQuery->sum('total_tagihan'))
             ->toJson();
@@ -444,7 +446,7 @@ class LaporanPendapatanController extends Controller
             ->filter(function (Builder $query) use ($request) {
                 $this->applyPenjualanObatDataTableSearch($query, $request);
             }, false)
-            ->editColumn('tanggal', fn ($row) => optional($row->tanggal)->format('Y-m-d'))
+            ->editColumn('tanggal', fn ($row) => $this->formatDataTableDate($row->tanggal))
             ->editColumn('ongkir', fn ($row) => number_format((float) $row->ongkir, 0, ',', '.'))
             ->editColumn('ppn', fn ($row) => number_format((float) $row->ppn, 0, ',', '.'))
             ->editColumn('grandtotal', fn ($row) => number_format((float) $row->grandtotal, 0, ',', '.'))
@@ -698,10 +700,12 @@ class LaporanPendapatanController extends Controller
         }
 
         $likeSearch = '%'.$searchValue.'%';
+        $normalizedDate = $this->normalizeDateSearchKeyword($searchValue);
 
-        $query->where(function (Builder $searchQuery) use ($likeSearch) {
+        $query->where(function (Builder $searchQuery) use ($likeSearch, $normalizedDate) {
             $searchQuery
                 ->where('nomer_billing', 'like', $likeSearch)
+                ->when($normalizedDate !== null, fn (Builder $q) => $q->orWhereDate('tanggal_reg', $normalizedDate))
                 ->orWhere('nama_pasien', 'like', $likeSearch)
                 ->orWhere('status_layanan', 'like', $likeSearch)
                 ->orWhere('dokter', 'like', $likeSearch)
@@ -720,10 +724,12 @@ class LaporanPendapatanController extends Controller
         }
 
         $likeSearch = '%'.$searchValue.'%';
+        $normalizedDate = $this->normalizeDateSearchKeyword($searchValue);
 
-        $query->where(function (Builder $searchQuery) use ($likeSearch) {
+        $query->where(function (Builder $searchQuery) use ($likeSearch, $normalizedDate) {
             $searchQuery
                 ->where('nomer_transaksi', 'like', $likeSearch)
+                ->when($normalizedDate !== null, fn (Builder $q) => $q->orWhereDate('tanggal', $normalizedDate))
                 ->orWhere('nama_pelanggan', 'like', $likeSearch)
                 ->orWhere('jenis_jual', 'like', $likeSearch)
                 ->orWhere('kode_gudang', 'like', $likeSearch)

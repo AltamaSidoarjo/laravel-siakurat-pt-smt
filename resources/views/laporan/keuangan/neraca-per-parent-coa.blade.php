@@ -639,6 +639,15 @@
             font-size: 0.85rem;
         }
 
+        @media screen {
+            .table-neraca tbody td,
+            .table-neraca tbody th,
+            .table-neraca tfoot td,
+            .table-neraca tfoot th {
+                font-size: calc(0.85rem - 2px);
+            }
+        }
+
         .table-neraca th,
         .table-neraca td {
             padding: 0.45rem 0.65rem;

@@ -139,6 +139,15 @@
             width: 100%;
         }
 
+        @media screen {
+            .summary-table tbody td,
+            .summary-table tbody th,
+            .summary-table tfoot td,
+            .summary-table tfoot th {
+                font-size: calc(.8rem - 2px);
+            }
+        }
+
         .summary-table th,
         .summary-table td {
             border: 0;

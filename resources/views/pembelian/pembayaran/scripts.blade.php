@@ -162,7 +162,7 @@
             });
 
             clone.querySelector('.detail-nomor-faktur').textContent = `: ${item.nomer_faktur ?? '-'}`;
-            clone.querySelector('.detail-tanggal-faktur').textContent = `: ${item.tanggal_faktur ?? '-'}`;
+            clone.querySelector('.detail-tanggal-faktur').textContent = `: ${item.tanggal_faktur ? window.formatDateId(item.tanggal_faktur) : '-'}`;
             clone.querySelector('.input-faktur-pembelian-id').value = item.id ?? item.faktur_pembelian_id ?? '';
             clone.querySelector('input[name$="[nomer_faktur]"]').value = item.nomer_faktur ?? '';
             clone.querySelector('input[name$="[tanggal_faktur]"]').value = item.tanggal_faktur ?? '';

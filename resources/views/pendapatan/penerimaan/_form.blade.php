@@ -180,7 +180,7 @@
                             <tr>
                                 <td class="align-middle">
                                     <div><span class="fw-bold">Nomor:</span> <span class="detail-nomor-faktur">{{ $item['nomor_faktur'] ?? '-' }}</span></div>
-                                    <div><span class="fw-bold">Tanggal:</span> <span class="detail-tanggal-faktur">{{ $item['tanggal_faktur'] ?? '-' }}</span></div>
+                                    <div><span class="fw-bold">Tanggal:</span> <span class="detail-tanggal-faktur">{{ !empty($item['tanggal_faktur']) ? \Carbon\Carbon::parse($item['tanggal_faktur'])->format('d-m-Y') : '-' }}</span></div>
                                     <div><span class="fw-bold">Pasien:</span> <span class="detail-nama-pasien">{{ $item['nama_pasien'] ?? '-' }}</span></div>
                                     <div><span class="fw-bold">No. RM:</span> <span class="detail-norm">{{ $item['nomer_rekam_medis'] ?? '-' }}</span></div>
                                     <input type="hidden" name="rincian[{{ $index }}][faktur_penjualan_id]" class="input-faktur-penjualan-id" value="{{ $item['faktur_penjualan_id'] ?? '' }}">

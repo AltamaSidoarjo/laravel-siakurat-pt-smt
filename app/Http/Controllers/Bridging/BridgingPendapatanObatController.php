@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Bridging;
 
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bridging\BulkDeletePendapatanObatRequest;
 use App\Http\Requests\Bridging\ImportPendapatanObatRequest;
@@ -18,6 +19,7 @@ use Yajra\DataTables\Facades\DataTables;
 class BridgingPendapatanObatController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
 
     public function __construct(
         private readonly BridgingPendapatanObatService $bridgingPendapatanObatService,
@@ -52,7 +54,7 @@ class BridgingPendapatanObatController extends Controller
             }, false)
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('checkbox', fn (SimrsImportPendapatanJualObat $item) => $item->nomer_transaksi)
-            ->addColumn('tanggal_display', fn (SimrsImportPendapatanJualObat $item) => optional($item->tanggal)->format('Y-m-d'))
+            ->addColumn('tanggal_display', fn (SimrsImportPendapatanJualObat $item) => $this->formatDataTableDate($item->tanggal))
             ->addColumn('grandtotal_display', fn (SimrsImportPendapatanJualObat $item) => number_format((float) $item->grandtotal, 0, ',', '.'))
             ->with('grandTotal', fn () => (float) $grandTotalQuery->sum('grandtotal'))
             ->toJson();
@@ -141,11 +143,13 @@ class BridgingPendapatanObatController extends Controller
         }
 
         $likeSearch = '%'.$searchValue.'%';
+        $normalizedDate = $this->normalizeDateSearchKeyword($searchValue);
 
-        $query->where(function (Builder $searchQuery) use ($likeSearch) {
+        $query->where(function (Builder $searchQuery) use ($likeSearch, $normalizedDate) {
             $searchQuery
                 ->where('nomer_transaksi', 'like', $likeSearch)
                 ->orWhere('tanggal', 'like', $likeSearch)
+                ->when($normalizedDate !== null, fn (Builder $q) => $q->orWhereDate('tanggal', $normalizedDate))
                 ->orWhere('nama_pelanggan', 'like', $likeSearch)
                 ->orWhere('jenis_jual', 'like', $likeSearch)
                 ->orWhere('keterangan', 'like', $likeSearch)

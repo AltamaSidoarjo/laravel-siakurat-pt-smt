@@ -133,7 +133,14 @@
                         }
                     },
                     { data: 'nomer_transaksi', name: 'nomer_transaksi' },
-                    { data: 'tanggal', name: 'tanggal' },
+                    {
+                        data: 'tanggal',
+                        name: 'tanggal',
+                        className: 'text-nowrap',
+                        render: function (data, type) {
+                            return type === 'display' ? window.formatDateId(data) : data;
+                        }
+                    },
                     { data: 'nama_pelanggan', name: 'nama_pelanggan' },
                     { data: 'jenis_jual', name: 'jenis_jual' },
                     { data: 'keterangan', name: 'keterangan' },

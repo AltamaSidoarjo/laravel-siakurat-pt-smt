@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Bridging;
 
 use App\Exceptions\BillingApiException;
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bridging\BulkDeletePendapatanRequest;
@@ -28,6 +29,7 @@ use Yajra\DataTables\Facades\DataTables;
 class BridgingPendapatanController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
     use StreamsCsvExport;
 
     public function __construct(
@@ -85,7 +87,7 @@ class BridgingPendapatanController extends Controller
             }, false)
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('checkbox', fn (SimrsImportPendapatan $item) => $item->nomer_billing)
-            ->addColumn('tanggal_reg_display', fn (SimrsImportPendapatan $item) => optional($item->tanggal_reg)->format('Y-m-d'))
+            ->addColumn('tanggal_reg_display', fn (SimrsImportPendapatan $item) => $this->formatDataTableDate($item->tanggal_reg))
             ->addColumn('total_tagihan_display', fn (SimrsImportPendapatan $item) => number_format((float) $item->total_tagihan, 0, ',', '.'))
             ->with('grandTotal', fn () => (float) $grandTotalQuery->sum('total_tagihan'))
             ->toJson();
@@ -339,11 +341,13 @@ class BridgingPendapatanController extends Controller
         }
 
         $likeSearch = '%'.$searchValue.'%';
+        $normalizedDate = $this->normalizeDateSearchKeyword($searchValue);
 
-        $query->where(function (Builder $searchQuery) use ($likeSearch) {
+        $query->where(function (Builder $searchQuery) use ($likeSearch, $normalizedDate) {
             $searchQuery
                 ->where('nomer_billing', 'like', $likeSearch)
                 ->orWhere('tanggal_reg', 'like', $likeSearch)
+                ->when($normalizedDate !== null, fn (Builder $q) => $q->orWhereDate('tanggal_reg', $normalizedDate))
                 ->orWhere('nama_pasien', 'like', $likeSearch)
                 ->orWhere('dokter', 'like', $likeSearch)
                 ->orWhere('poli', 'like', $likeSearch)

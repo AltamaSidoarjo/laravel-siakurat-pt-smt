@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pendapatan;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pendapatan\StorePenerimaanPendapatanRequest;
 use App\Http\Requests\Pendapatan\UpdatePenerimaanPendapatanRequest;
@@ -23,6 +24,7 @@ use Yajra\DataTables\Facades\DataTables;
 class PenerimaanPendapatanController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
     use StreamsCsvExport;
     public function __construct(
         private readonly PenerimaanPendapatanService $penerimaanPendapatanService,
@@ -47,7 +49,8 @@ class PenerimaanPendapatanController extends Controller
         $query = $this->penerimaanPendapatanService->getIndexQuery($startDate, $endDate);
 
         return DataTables::eloquent($query)
-            ->editColumn('tanggal', fn (PenerimaanPenjualan $item) => optional($item->tanggal)->format('Y-m-d'))
+            ->editColumn('tanggal', fn (PenerimaanPenjualan $item) => $this->formatDataTableDate($item->tanggal))
+            ->filterColumn('tanggal', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'penerimaan_penjualan.tanggal', $keyword))
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('pelanggan_display', fn (PenerimaanPenjualan $item) => trim(($item->pelanggan?->kode_pelanggan ?? '').' - '.($item->pelanggan?->nama_pelanggan ?? '')))
             ->addColumn('akun_bank_display', fn (PenerimaanPenjualan $item) => trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')))

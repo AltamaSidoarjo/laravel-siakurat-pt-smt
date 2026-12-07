@@ -189,6 +189,15 @@
             border: 1px solid #dee2e6;
         }
 
+        @media screen {
+            .aging-table tbody td,
+            .aging-table tbody th,
+            .aging-table tfoot td,
+            .aging-table tfoot th {
+                font-size: calc(.875rem - 2px);
+            }
+        }
+
         .aging-table thead th {
             background-color: #f8f9fa;
             font-weight: 700;

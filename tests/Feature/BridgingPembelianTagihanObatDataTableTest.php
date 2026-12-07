@@ -64,7 +64,31 @@ class BridgingPembelianTagihanObatDataTableTest extends TestCase
         $response
             ->assertOk()
             ->assertJsonPath('recordsFiltered', 1)
-            ->assertJsonPath('data.0.no_faktur', 'OBT-002');
+            ->assertJsonPath('data.0.no_faktur', 'OBT-002')
+            ->assertJsonPath('data.0.tgl_faktur', '11-05-2026')
+            ->assertJsonPath('data.0.tgl_pesan', '10-05-2026')
+            ->assertJsonPath('data.0.tgl_tempo', '25-05-2026');
+    }
+
+    public function test_load_tagihan_obat_supports_dd_mm_yyyy_column_search(): void
+    {
+        $this->seedTagihanObatRows();
+
+        $response = $this
+            ->actingAs($this->makeUser())
+            ->get(route('bridging.pembelian.load-tagihan-obat', $this->dataTableRequest([
+                'startDate' => '2026-05-01',
+                'endDate' => '2026-05-31',
+                'columns' => $this->tagihanObatColumns([
+                    3 => ['search' => ['value' => '11-05-2026']],
+                ]),
+            ])));
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.no_faktur', 'OBT-002')
+            ->assertJsonPath('data.0.tgl_faktur', '11-05-2026');
     }
 
     public function test_load_tagihan_obat_combines_date_range_global_search_and_column_search(): void
@@ -85,7 +109,10 @@ class BridgingPembelianTagihanObatDataTableTest extends TestCase
         $response
             ->assertOk()
             ->assertJsonPath('recordsFiltered', 1)
-            ->assertJsonPath('data.0.no_faktur', 'OBT-002');
+            ->assertJsonPath('data.0.no_faktur', 'OBT-002')
+            ->assertJsonPath('data.0.tgl_faktur', '11-05-2026')
+            ->assertJsonPath('data.0.tgl_pesan', '10-05-2026')
+            ->assertJsonPath('data.0.tgl_tempo', '25-05-2026');
     }
 
     public function test_load_tagihan_obat_excludes_already_imported_rows(): void

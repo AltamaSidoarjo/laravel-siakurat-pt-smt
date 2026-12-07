@@ -1,5 +1,27 @@
 import './bootstrap';
 
+// ─── Date display formatter (YYYY-MM-DD[ HH:mm] -> DD-MM-YYYY[ HH:mm]) ───
+
+window.formatDateId = function (value) {
+    if (value === null || value === undefined) {
+        return '';
+    }
+
+    const text = String(value).trim();
+    if (text === '') {
+        return '';
+    }
+
+    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2})(?::\d{2})?)?$/);
+    if (!match) {
+        return text;
+    }
+
+    const formatted = `${match[3]}-${match[2]}-${match[1]}`;
+
+    return match[4] ? `${formatted} ${match[4]}` : formatted;
+};
+
 document.addEventListener('DOMContentLoaded', function () {
     // ─── Select2 helpers ─────────────────────────────────────────────
 

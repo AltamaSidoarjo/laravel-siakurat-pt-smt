@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pendapatan;
 use App\Exceptions\BillingApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pendapatan\StoreInvoicePendapatanRequest;
 use App\Http\Requests\Pendapatan\UpdateInvoicePendapatanRequest;
@@ -23,6 +24,7 @@ use Yajra\DataTables\Facades\DataTables;
 class InvoicePendapatanController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
     use StreamsCsvExport;
     public function __construct(
         private readonly InvoicePendapatanService $invoicePendapatanService,
@@ -50,8 +52,10 @@ class InvoicePendapatanController extends Controller
         $query = $this->invoicePendapatanService->getIndexQuery($startDate, $endDate);
 
         return DataTables::eloquent($query)
-            ->editColumn('tanggal_faktur', fn (FakturPenjualan $fakturPenjualan) => optional($fakturPenjualan->tanggal_faktur)->format('Y-m-d'))
-            ->editColumn('updated_at', fn (FakturPenjualan $fakturPenjualan) => optional($fakturPenjualan->updated_at)->format('Y-m-d H:i'))
+            ->editColumn('tanggal_faktur', fn (FakturPenjualan $fakturPenjualan) => $this->formatDataTableDate($fakturPenjualan->tanggal_faktur))
+            ->editColumn('updated_at', fn (FakturPenjualan $fakturPenjualan) => $this->formatDataTableDate($fakturPenjualan->updated_at, 'd-m-Y H:i'))
+            ->filterColumn('tanggal_faktur', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'faktur_penjualan.tanggal_faktur', $keyword))
+            ->filterColumn('updated_at', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'faktur_penjualan.updated_at', $keyword))
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('nomer_link', fn (FakturPenjualan $fakturPenjualan) => route('pendapatan.invoice.read', $fakturPenjualan))
             ->addColumn('nominal', fn (FakturPenjualan $fakturPenjualan) => number_format((float) $fakturPenjualan->grandtotal, 0, ',', '.'))

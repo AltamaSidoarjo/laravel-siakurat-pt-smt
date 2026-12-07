@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Laporan;
 
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Controller;
 use App\Services\Laporan\LaporanKeuanganService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -11,6 +13,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class LaporanKeuanganController extends Controller
 {
+    use FormatsDataTableDates;
     public function __construct(
         private readonly LaporanKeuanganService $laporanKeuanganService,
     ) {
@@ -41,15 +44,9 @@ class LaporanKeuanganController extends Controller
         $query = $this->laporanKeuanganService->getQueryRincianTransaksiBukubesar($startDate, $endDate);
 
         return DataTables::eloquent($query)
-            ->editColumn('tanggal', function ($row) {
-                if (empty($row->tanggal)) {
-                    return '-';
-                }
-
-                return is_object($row->tanggal) && method_exists($row->tanggal, 'format')
-                    ? $row->tanggal->format('Y-m-d')
-                    : (string) $row->tanggal;
-            })
+            ->addColumn('tanggal_raw', fn ($row) => $this->formatDataTableDate($row->tanggal, 'Y-m-d', ''))
+            ->editColumn('tanggal', fn ($row) => $this->formatDataTableDate($row->tanggal, 'd-m-Y', '-'))
+            ->filterColumn('tanggal', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'bukubesar.tanggal', $keyword))
             ->editColumn('nomer', function ($row) {
                 $nomer = (string) ($row->nomer ?? '');
                 if ($nomer === '') {

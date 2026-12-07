@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Bridging;
 
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bridging\BulkDeleteBridgingPembelianRequest;
 use App\Http\Requests\Bridging\ImportPembelianNonMedisRequest;
@@ -20,6 +21,7 @@ use Yajra\DataTables\Facades\DataTables;
 class BridgingPembelianController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
 
     public function __construct(
         private readonly BridgingPembelianService $bridgingPembelianService,
@@ -54,8 +56,8 @@ class BridgingPembelianController extends Controller
             }, false)
             ->order(fn (EloquentBuilder $query) => $this->applyImportedDataTableOrder($query, $request))
             ->addColumn('checkbox', fn (FakturPembelian $item) => $item->nomer_faktur)
-            ->addColumn('tanggal_faktur_display', fn (FakturPembelian $item) => optional($item->tanggal_faktur)->format('Y-m-d'))
-            ->addColumn('tanggal_jatuh_tempo_display', fn (FakturPembelian $item) => optional($item->tanggal_jatuh_tempo)->format('Y-m-d'))
+            ->addColumn('tanggal_faktur_display', fn (FakturPembelian $item) => $this->formatDataTableDate($item->tanggal_faktur))
+            ->addColumn('tanggal_jatuh_tempo_display', fn (FakturPembelian $item) => $this->formatDataTableDate($item->tanggal_jatuh_tempo))
             ->addColumn('nama_supplier', fn (FakturPembelian $item) => $item->supplier?->nama_supplier)
             ->addColumn('grandtotal_display', fn (FakturPembelian $item) => number_format((float) $item->grandtotal, 0, ',', '.'))
             ->with('grandTotal', fn () => (float) $grandTotalQuery->sum('grandtotal'))
@@ -83,6 +85,12 @@ class BridgingPembelianController extends Controller
             ->filter(function (Builder $query) use ($request) {
                 $this->applyTagihanObatDataTableSearch($query, $request);
             }, false)
+            ->filterColumn('p.tgl_faktur', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'p.tgl_faktur', $keyword))
+            ->filterColumn('p.tgl_pesan', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'p.tgl_pesan', $keyword))
+            ->filterColumn('p.tgl_tempo', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'p.tgl_tempo', $keyword))
+            ->editColumn('tgl_faktur', fn (object $item) => $this->formatDataTableDate($item->tgl_faktur))
+            ->editColumn('tgl_pesan', fn (object $item) => $this->formatDataTableDate($item->tgl_pesan))
+            ->editColumn('tgl_tempo', fn (object $item) => $this->formatDataTableDate($item->tgl_tempo))
             ->toJson();
     }
 
@@ -191,12 +199,17 @@ class BridgingPembelianController extends Controller
         }
 
         $likeSearch = '%'.$globalSearch.'%';
+        $normalizedDate = $this->normalizeDateSearchKeyword($globalSearch);
 
-        $query->where(function (EloquentBuilder $searchQuery) use ($likeSearch) {
+        $query->where(function (EloquentBuilder $searchQuery) use ($likeSearch, $normalizedDate) {
             $searchQuery
                 ->where('nomer_faktur', 'like', $likeSearch)
                 ->orWhere('tanggal_faktur', 'like', $likeSearch)
                 ->orWhere('tanggal_jatuh_tempo', 'like', $likeSearch)
+                ->when($normalizedDate !== null, function (EloquentBuilder $q) use ($normalizedDate) {
+                    $q->orWhereDate('tanggal_faktur', $normalizedDate)
+                        ->orWhereDate('tanggal_jatuh_tempo', $normalizedDate);
+                })
                 ->orWhereHas('supplier', fn (EloquentBuilder $supplierQuery) => $supplierQuery->where('nama_supplier', 'like', $likeSearch))
                 ->orWhere('kode_bangsal', 'like', $likeSearch)
                 ->orWhere('kategori_faktur', 'like', $likeSearch)
@@ -226,14 +239,20 @@ class BridgingPembelianController extends Controller
     private function applyTagihanObatSearchTerm(Builder $query, string $searchValue): void
     {
         $likeSearch = '%'.$searchValue.'%';
+        $normalizedDate = $this->normalizeDateSearchKeyword($searchValue);
 
-        $query->where(function (Builder $searchQuery) use ($likeSearch) {
+        $query->where(function (Builder $searchQuery) use ($likeSearch, $normalizedDate) {
             $searchQuery
                 ->where('p.no_faktur', 'like', $likeSearch)
                 ->orWhere('p.no_order', 'like', $likeSearch)
                 ->orWhere('p.tgl_faktur', 'like', $likeSearch)
                 ->orWhere('p.tgl_pesan', 'like', $likeSearch)
                 ->orWhere('p.tgl_tempo', 'like', $likeSearch)
+                ->when($normalizedDate !== null, function (Builder $q) use ($normalizedDate) {
+                    $q->orWhereDate('p.tgl_faktur', $normalizedDate)
+                        ->orWhereDate('p.tgl_pesan', $normalizedDate)
+                        ->orWhereDate('p.tgl_tempo', $normalizedDate);
+                })
                 ->orWhere('s.nama_suplier', 'like', $likeSearch)
                 ->orWhere('p.kd_bangsal', 'like', $likeSearch)
                 ->orWhere('p.status', 'like', $likeSearch)
@@ -247,6 +266,12 @@ class BridgingPembelianController extends Controller
 
         if ($column === 'tagihan') {
             $query->whereRaw('CAST(p.tagihan AS CHAR) like ?', [$likeSearch]);
+
+            return;
+        }
+
+        if (in_array($column, ['p.tgl_faktur', 'p.tgl_pesan', 'p.tgl_tempo'], true)) {
+            $this->applyDataTableDateFilter($query, $column, $searchValue);
 
             return;
         }

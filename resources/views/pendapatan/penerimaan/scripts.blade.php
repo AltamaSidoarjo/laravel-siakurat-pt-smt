@@ -223,7 +223,7 @@
             });
 
             clone.querySelector('.detail-nomor-faktur').textContent = item.nomor_faktur ?? '-';
-            clone.querySelector('.detail-tanggal-faktur').textContent = item.tanggal_faktur ?? '-';
+            clone.querySelector('.detail-tanggal-faktur').textContent = item.tanggal_faktur ? window.formatDateId(item.tanggal_faktur) : '-';
             clone.querySelector('.detail-nama-pasien').textContent = item.nama_pasien ?? '-';
             clone.querySelector('.detail-norm').textContent = item.nomer_rekam_medis ?? '-';
 

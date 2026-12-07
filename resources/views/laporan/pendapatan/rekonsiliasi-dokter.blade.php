@@ -64,6 +64,20 @@
             padding: 0.6rem 0.75rem;
             vertical-align: middle;
         }
+        @media screen {
+            .rekon-table tbody td,
+            .rekon-table tbody th,
+            .rekon-table tfoot td,
+            .rekon-table tfoot th {
+                font-size: calc(0.82rem - 2px);
+            }
+            .modal-detail-table tbody td,
+            .modal-detail-table tbody th,
+            .modal-detail-table tfoot td,
+            .modal-detail-table tfoot th {
+                font-size: calc(0.8rem - 2px);
+            }
+        }
     </style>
 @endpush
 
@@ -423,7 +437,7 @@
                             rowsHtml += `
                                 <tr>
                                     <td class="text-center text-muted">${idx + 1}</td>
-                                    <td><span class="font-monospace">${escapeHtml(item.tanggal)}</span></td>
+                                    <td class="text-nowrap"><span class="font-monospace">${escapeHtml(window.formatDateId(item.tanggal))}</span></td>
                                     <td>
                                         <a href="${item.link_url}" target="_blank" class="fw-bold font-monospace text-decoration-none">
                                             ${escapeHtml(item.nomor_ref)} <i class="bi bi-box-arrow-up-right small"></i>

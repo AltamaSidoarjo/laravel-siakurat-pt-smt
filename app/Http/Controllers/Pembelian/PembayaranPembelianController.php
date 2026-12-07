@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pembelian;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pembelian\ImportPembayaranPembelianRequest;
 use App\Http\Requests\Pembelian\StorePembayaranPembelianRequest;
@@ -28,6 +29,7 @@ use Yajra\DataTables\Facades\DataTables;
 class PembayaranPembelianController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
     use StreamsCsvExport;
     public function __construct(
         private readonly PembayaranPembelianService $pembayaranPembelianService,
@@ -56,7 +58,8 @@ class PembayaranPembelianController extends Controller
         $query = $this->pembayaranPembelianService->getIndexQuery($startDate, $endDate);
 
         return DataTables::eloquent($query)
-            ->editColumn('tanggal', fn (PembayaranPembelian $item) => optional($item->tanggal)->format('Y-m-d'))
+            ->editColumn('tanggal', fn (PembayaranPembelian $item) => $this->formatDataTableDate($item->tanggal))
+            ->filterColumn('tanggal', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'pembayaran_pembelian.tanggal', $keyword))
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('supplier_display', fn (PembayaranPembelian $item) => trim(($item->supplier?->kode_supplier ?? '').' - '.($item->supplier?->nama_supplier ?? '')))
             ->addColumn('akun_bank_display', fn (PembayaranPembelian $item) => trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')))

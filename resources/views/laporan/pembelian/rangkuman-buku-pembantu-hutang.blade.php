@@ -140,6 +140,15 @@
             border: 1px solid #dee2e6;
         }
 
+        @media screen {
+            .summary-table tbody td,
+            .summary-table tbody th,
+            .summary-table tfoot td,
+            .summary-table tfoot th {
+                font-size: calc(.875rem - 2px);
+            }
+        }
+
         .summary-table thead th {
             background-color: #f8f9fa;
             font-weight: 700;

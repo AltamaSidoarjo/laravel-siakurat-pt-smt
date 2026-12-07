@@ -150,7 +150,7 @@
                                     </div>
                                     <div class="row">
                                         <div class="col-4 fw-bold">Tanggal</div>
-                                        <div class="col detail-tanggal-faktur">: {{ $item['tanggal_faktur'] ?? '-' }}</div>
+                                        <div class="col detail-tanggal-faktur">: {{ !empty($item['tanggal_faktur']) ? \Carbon\Carbon::parse($item['tanggal_faktur'])->format('d-m-Y') : '-' }}</div>
                                     </div>
                                     <input type="hidden" name="rincian[{{ $index }}][faktur_pembelian_id]" class="input-faktur-pembelian-id" value="{{ $item['faktur_pembelian_id'] ?? '' }}">
                                     <input type="hidden" name="rincian[{{ $index }}][nomer_faktur]" value="{{ $item['nomer_faktur'] ?? '' }}">

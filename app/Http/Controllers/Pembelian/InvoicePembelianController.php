@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pembelian;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\AppliesDataTableSorting;
+use App\Http\Controllers\Concerns\FormatsDataTableDates;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
 use App\Http\Requests\Pembelian\ImportInvoicePembelianRequest;
 use App\Http\Requests\Pembelian\StoreInvoicePembelianRequest;
@@ -29,6 +30,7 @@ use Yajra\DataTables\Facades\DataTables;
 class InvoicePembelianController extends Controller
 {
     use AppliesDataTableSorting;
+    use FormatsDataTableDates;
     use StreamsCsvExport;
 
     public function __construct(
@@ -58,8 +60,10 @@ class InvoicePembelianController extends Controller
         $query = $this->invoicePembelianService->getIndexQuery($startDate, $endDate);
 
         return DataTables::eloquent($query)
-            ->editColumn('tanggal_faktur', fn (FakturPembelian $fakturPembelian) => optional($fakturPembelian->tanggal_faktur)->format('Y-m-d'))
-            ->editColumn('tanggal_jatuh_tempo', fn (FakturPembelian $fakturPembelian) => optional($fakturPembelian->tanggal_jatuh_tempo)->format('Y-m-d'))
+            ->editColumn('tanggal_faktur', fn (FakturPembelian $fakturPembelian) => $this->formatDataTableDate($fakturPembelian->tanggal_faktur))
+            ->editColumn('tanggal_jatuh_tempo', fn (FakturPembelian $fakturPembelian) => $this->formatDataTableDate($fakturPembelian->tanggal_jatuh_tempo))
+            ->filterColumn('tanggal_faktur', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'faktur_pembelian.tanggal_faktur', $keyword))
+            ->filterColumn('tanggal_jatuh_tempo', fn (Builder $query, string $keyword) => $this->applyDataTableDateFilter($query, 'faktur_pembelian.tanggal_jatuh_tempo', $keyword))
             ->order(fn (Builder $query) => $this->applyDataTableOrder($query, $request))
             ->addColumn('nomer_link', fn (FakturPembelian $fakturPembelian) => route('pembelian.invoice.read', $fakturPembelian))
             ->addColumn('nama_supplier', fn (FakturPembelian $fakturPembelian) => $fakturPembelian->supplier?->nama_supplier)

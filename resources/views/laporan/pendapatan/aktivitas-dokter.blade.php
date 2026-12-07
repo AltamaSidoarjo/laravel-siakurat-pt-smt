@@ -84,6 +84,20 @@
             font-size: 0.88rem;
             padding: 0.75rem 0.85rem;
         }
+        @media screen {
+            .report-table tbody td,
+            .report-table tbody th,
+            .report-table tfoot td,
+            .report-table tfoot th {
+                font-size: calc(0.82rem - 2px);
+            }
+            .category-subtotal-row td {
+                font-size: calc(0.82rem - 2px);
+            }
+            .doctor-total-row td {
+                font-size: calc(0.88rem - 2px);
+            }
+        }
         .invoice-link {
             color: #0284c7;
             font-weight: 600;

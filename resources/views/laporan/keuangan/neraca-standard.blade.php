@@ -927,6 +927,19 @@
             background-color: #f8fafc !important;
         }
 
+        @media screen {
+            .table-neraca tbody td,
+            .table-neraca tbody th,
+            .table-neraca tfoot td,
+            .table-neraca tfoot th {
+                font-size: calc(0.85rem - 2px);
+            }
+
+            .table-neraca tr.row-neraca-balance td {
+                font-size: calc(0.925rem - 2px);
+            }
+        }
+
         /* ─── Media Print Bersih ─────────────────────────────────────── */
         @media print {
             @page {

@@ -156,7 +156,7 @@
                             <tbody>
                                 @forelse ($detailRows as $row)
                                     <tr>
-                                        <td>{{ $row['tanggal'] }}</td>
+                                        <td class="text-nowrap">{{ !empty($row['tanggal']) ? \Carbon\Carbon::parse($row['tanggal'])->format('d-m-Y') : '-' }}</td>
                                         <td>{{ $row['nomer'] }}</td>
                                         <td>{{ $row['akun_kas'] }}</td>
                                         <td>{{ $row['kode_akun_lawan'] }} {{ $row['akun_lawan'] }}</td>

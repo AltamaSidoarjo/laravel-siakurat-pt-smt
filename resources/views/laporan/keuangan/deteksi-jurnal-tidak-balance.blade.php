@@ -91,7 +91,14 @@
                     }
                 },
                 columns: [
-                    { data: 'tanggal', name: 'tanggal' },
+                    {
+                        data: 'tanggal',
+                        name: 'tanggal',
+                        className: 'text-nowrap',
+                        render: function (data, type) {
+                            return type === 'display' ? window.formatDateId(data) : data;
+                        }
+                    },
                     { data: 'nomer', name: 'nomer' },
                     { data: 'sumber_transaksi', name: 'sumber_transaksi' },
                     { data: 'daftar_coa', name: 'daftar_coa' },

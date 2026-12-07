@@ -38,7 +38,7 @@ class LaporanPendapatanDokterTest extends TestCase
 
         $rows = collect($response->json('data'));
         $igdDrA = $rows->first(fn (array $row) => $row['dokter'] === 'Dr. A'
-            && $row['tanggal'] === '2026-09-01'
+            && $row['tanggal'] === '01-09-2026'
             && $row['kode_akun'] === '4101');
 
         $this->assertNotNull($igdDrA);
@@ -259,10 +259,10 @@ class LaporanPendapatanDokterTest extends TestCase
 
         $rows = collect($response->json('data'));
         $drASep2 = $rows->first(fn (array $row) => $row['dokter'] === 'Dr. A'
-            && $row['tanggal'] === '2026-09-02'
+            && $row['tanggal'] === '02-09-2026'
             && $row['kode_akun'] === '4101');
         $drASep4 = $rows->first(fn (array $row) => $row['dokter'] === 'Dr. A'
-            && $row['tanggal'] === '2026-09-04'
+            && $row['tanggal'] === '04-09-2026'
             && $row['kode_akun'] === '4101');
 
         $this->assertNotNull($drASep2);
@@ -355,7 +355,7 @@ class LaporanPendapatanDokterTest extends TestCase
 
         $rows = collect($response->json('data'));
         $drARow = $rows->first(fn (array $row) => $row['dokter'] === 'Dr. A'
-            && $row['tanggal'] === '2026-09-02'
+            && $row['tanggal'] === '02-09-2026'
             && $row['kode_akun'] === '4101');
 
         $this->assertNotNull($drARow);
@@ -374,7 +374,7 @@ class LaporanPendapatanDokterTest extends TestCase
         $filteredResponse->assertOk();
         $filteredRows = collect($filteredResponse->json('data'));
         $drAFRow = $filteredRows->first(fn (array $row) => $row['dokter'] === 'Dr. A'
-            && $row['tanggal'] === '2026-09-02');
+            && $row['tanggal'] === '02-09-2026');
         $this->assertSame('200.000', $drAFRow['total_pendapatan']);
     }
 

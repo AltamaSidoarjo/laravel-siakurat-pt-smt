@@ -535,6 +535,17 @@ body.sidebar-open #sidebar-backdrop {
 }
 
 /* Table Clean & Airy */
+@media screen {
+    .table > tbody,
+    .table > tbody td,
+    .table > tbody th,
+    .table > tfoot,
+    .table > tfoot td,
+    .table > tfoot th {
+        font-size: calc(1rem - 2px);
+    }
+}
+
 .table-modern {
     width: 100% !important;
     margin-bottom: 0 !important;
@@ -641,6 +652,19 @@ body.sidebar-open #sidebar-backdrop {
     background-color: #059669;
     color: #ffffff;
     border-color: #059669;
+}
+
+@media screen {
+    .table-modern tbody td,
+    .table-modern tbody th,
+    .table-modern tfoot td,
+    .table-modern tfoot th {
+        font-size: calc(0.875rem - 2px) !important;
+    }
+
+    .table-modern tbody .journal-code-badge {
+        font-size: calc(0.8125rem - 2px);
+    }
 }
 
 /* Action Buttons */

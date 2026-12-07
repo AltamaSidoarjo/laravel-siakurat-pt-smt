@@ -183,7 +183,7 @@
             const textRenderer = window.jQuery.fn.dataTable.render.text();
             const billingDetailFields = [
                 ['No. Rawat', 'no_rawat'],
-                ['Tanggal Registrasi', 'tanggal_registrasi'],
+                ['Tanggal Registrasi', 'tanggal_registrasi', (value) => window.formatDateId(value)],
                 ['Nama Pasien', 'nama_pasien'],
                 ['Dokter', 'nama_dokter'],
                 ['Poli', 'nama_poli'],
@@ -225,7 +225,14 @@
                         }
                     },
                     { data: 'no_rawat', name: 'no_rawat', render: textRenderer },
-                    { data: 'tanggal_registrasi', name: 'tanggal_registrasi', render: textRenderer },
+                    {
+                        data: 'tanggal_registrasi',
+                        name: 'tanggal_registrasi',
+                        className: 'text-nowrap',
+                        render: function (data, type) {
+                            return type === 'display' ? textRenderer.display(window.formatDateId(data)) : data;
+                        }
+                    },
                     { data: 'nama_pasien', name: 'nama_pasien', render: textRenderer },
                     { data: 'nama_dokter', name: 'nama_dokter', render: textRenderer },
                     { data: 'nama_poli', name: 'nama_poli', render: textRenderer },

@@ -98,7 +98,7 @@ class PendapatanPembelianDataTableSortingTest extends TestCase
         ]));
         $resUpdatedAtDesc->assertOk();
         $this->assertSame(['INV-P-002', 'INV-P-001'], array_column($resUpdatedAtDesc->json('data'), 'nomor_faktur'));
-        $this->assertSame(['2026-10-12 14:30', '2026-10-11 08:15'], array_column($resUpdatedAtDesc->json('data'), 'updated_at'));
+        $this->assertSame(['12-10-2026 14:30', '11-10-2026 08:15'], array_column($resUpdatedAtDesc->json('data'), 'updated_at'));
     }
 
     public function test_invoice_pendapatan_export_csv_includes_updated_at_column(): void

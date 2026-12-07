@@ -90,7 +90,7 @@
                 },
                 columns: [
                     { data: 'nomer', name: 'nomer' },
-                    { data: 'tanggal', name: 'tanggal' },
+                    { data: 'tanggal', name: 'tanggal', className: 'text-nowrap' },
                     { data: 'coa', name: 'coa' },
                     { data: 'sumber_transaksi', name: 'sumber_transaksi' },
                     { data: 'keterangan', name: 'keterangan' },
@@ -112,7 +112,7 @@
                     const row = this.data();
                     exportRows.push([
                         row.nomer ? String(row.nomer).replace(/<[^>]*>/g, '').trim() : '',
-                        row.tanggal ?? '',
+                        row.tanggal_raw ?? row.tanggal ?? '',
                         row.coa ?? '',
                         row.sumber_transaksi ?? '',
                         row.keterangan ?? '',

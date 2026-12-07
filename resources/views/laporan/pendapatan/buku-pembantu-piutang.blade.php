@@ -182,6 +182,15 @@
             width: 100%;
         }
 
+        @media screen {
+            .aging-table tbody td,
+            .aging-table tbody th,
+            .aging-table tfoot td,
+            .aging-table tfoot th {
+                font-size: calc(.76rem - 2px);
+            }
+        }
+
         .aging-table th,
         .aging-table td {
             border: 0;
