@@ -22,6 +22,7 @@ class PenerimaanPendapatanSelisihTarifTest extends TestCase
         View::share('errors', new ViewErrorBag());
 
         Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('log_aktifitas');
         Schema::dropIfExists('preferensi_perusahaan');
         Schema::dropIfExists('bukubesar');
         Schema::dropIfExists('penerimaan_penjualan_rinci');
@@ -111,11 +112,21 @@ class PenerimaanPendapatanSelisihTarifTest extends TestCase
             $table->string('ttd_direktur')->nullable();
             $table->timestamps();
         });
+
+        Schema::create('log_aktifitas', function (Blueprint $table) {
+            $table->id();
+            $table->string('nama_user')->nullable();
+            $table->string('modul')->nullable();
+            $table->string('tipe')->nullable();
+            $table->text('payload')->nullable();
+            $table->timestamps();
+        });
     }
 
     protected function tearDown(): void
     {
         Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('log_aktifitas');
         Schema::dropIfExists('preferensi_perusahaan');
         Schema::dropIfExists('bukubesar');
         Schema::dropIfExists('penerimaan_penjualan_rinci');

@@ -37,6 +37,8 @@ class ExampleTest extends TestCase
 
     public function test_home_page_can_be_opened_with_authenticated_user(): void
     {
+        $this->prepareLayananInformasiTable();
+
         $response = $this
             ->actingAs($this->makeUser())
             ->get('/home');
@@ -48,6 +50,7 @@ class ExampleTest extends TestCase
 
     public function test_home_page_displays_company_name_from_preferences(): void
     {
+        $this->prepareLayananInformasiTable();
         $this->preparePreferensiPerusahaanTable();
 
         \DB::table('preferensi_perusahaan')->insert([
@@ -67,6 +70,7 @@ class ExampleTest extends TestCase
 
     public function test_home_page_displays_fallback_company_name_when_preferences_empty(): void
     {
+        $this->prepareLayananInformasiTable();
         $this->preparePreferensiPerusahaanTable();
 
         \DB::table('preferensi_perusahaan')->insert([
@@ -235,6 +239,8 @@ class ExampleTest extends TestCase
 
     public function test_laporan_pendapatan_kunjungan_page_can_be_opened_with_authenticated_user(): void
     {
+        $this->prepareSimrsImportPendapatanTable();
+
         $response = $this
             ->actingAs($this->makeUser())
             ->get('/laporan/pendapatan/kunjungan');
@@ -265,6 +271,8 @@ class ExampleTest extends TestCase
 
     public function test_sidebar_displays_logged_in_user_info(): void
     {
+        $this->prepareLayananInformasiTable();
+
         $user = User::factory()->make([
             'name' => 'JohnDoe',
             'nama_lengkap' => 'John Doe Siregar',
@@ -358,5 +366,47 @@ class ExampleTest extends TestCase
         }
 
         \DB::table('preferensi_perusahaan')->delete();
+    }
+
+    private function prepareLayananInformasiTable(): void
+    {
+        if (! Schema::hasTable('layanan_informasi')) {
+            Schema::create('layanan_informasi', function (Blueprint $table) {
+                $table->increments('id');
+                $table->string('judul', 255);
+                $table->text('isi');
+                $table->string('tipe', 30)->default('info');
+                $table->date('tanggal_mulai')->nullable();
+                $table->date('tanggal_selesai')->nullable();
+                $table->boolean('tampilkan_popup')->default(false);
+                $table->boolean('status_aktif')->default(true);
+                $table->integer('urutan')->default(0);
+                $table->unsignedInteger('created_by')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        \DB::table('layanan_informasi')->delete();
+    }
+
+    private function prepareSimrsImportPendapatanTable(): void
+    {
+        if (! Schema::hasTable('simrs_import_pendapatan')) {
+            Schema::create('simrs_import_pendapatan', function (Blueprint $table) {
+                $table->increments('id');
+                $table->string('nomer_billing')->nullable();
+                $table->date('tanggal_reg')->nullable();
+                $table->string('nama_pasien')->nullable();
+                $table->string('dokter')->nullable();
+                $table->string('poli')->nullable();
+                $table->string('status_layanan')->nullable();
+                $table->string('penjamin')->nullable();
+                $table->decimal('total_tagihan', 15, 2)->default(0);
+                $table->string('import_ke')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        \DB::table('simrs_import_pendapatan')->delete();
     }
 }
