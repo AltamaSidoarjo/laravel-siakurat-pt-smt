@@ -42,12 +42,26 @@
                                         </div>
                                     @else
                                         <div class="row g-3">
+                                            @php
+                                                $uniquePenjamins = $penjaminOptions
+                                                    ->groupBy('id')
+                                                    ->map(function ($items) {
+                                                        $first = $items->first();
+
+                                                        return [
+                                                            'id' => (string) $first['id'],
+                                                            'nama' => (string) $first['nama'],
+                                                            'jenis_layanan' => $items->pluck('jenis_layanan')->values()->all(),
+                                                        ];
+                                                    })
+                                                    ->values();
+                                            @endphp
                                             <div class="col-md-6">
                                                 <label for="penjamin_id" class="form-label">Penjamin</label>
                                                 <select name="penjamin_id" id="penjamin_id" class="form-select select2-basic" required>
                                                     <option value="">-- Pilih Penjamin --</option>
-                                                    @foreach ($penjaminOptions as $penjamin)
-                                                        <option value="{{ $penjamin['id'] }}" data-jenis-layanan="{{ $penjamin['jenis_layanan'] }}" @selected((string) old('penjamin_id') === (string) $penjamin['id'] && old('jenis_layanan') === $penjamin['jenis_layanan'])>
+                                                    @foreach ($uniquePenjamins as $penjamin)
+                                                        <option value="{{ $penjamin['id'] }}" @selected((string) old('penjamin_id') === $penjamin['id'])>
                                                             {{ $penjamin['nama'] }}
                                                         </option>
                                                     @endforeach
@@ -119,15 +133,31 @@
             });
             const $layanan = window.jQuery('#jenis_layanan');
             const $penjamin = window.jQuery('#penjamin_id');
+            const uniquePenjamins = @json($uniquePenjamins ?? []);
             const syncOptions = function () {
-                const layanan = $layanan.val();
-                $penjamin.find('option[data-jenis-layanan]').each(function () {
-                    const $option = window.jQuery(this);
-                    $option.prop('disabled', Boolean(layanan) && $option.data('jenis-layanan') !== layanan);
+                const layanan = String($layanan.val() || '');
+                const selectedPenjamin = String($penjamin.val() || '');
+                const filtered = layanan === ''
+                    ? uniquePenjamins
+                    : uniquePenjamins.filter((item) => Array.isArray(item.jenis_layanan) && item.jenis_layanan.includes(layanan));
+
+                const placeholderText = $penjamin.find('option[value=""]').first().text().trim() || '-- Pilih Penjamin --';
+                $penjamin.empty().append(new Option(placeholderText, '', false, false));
+
+                let stillAvailable = false;
+                filtered.forEach((item) => {
+                    const isSelected = selectedPenjamin !== '' && String(item.id) === selectedPenjamin;
+                    if (isSelected) {
+                        stillAvailable = true;
+                    }
+                    $penjamin.append(new Option(item.nama, item.id, false, isSelected));
                 });
-                if ($penjamin.find('option:selected').prop('disabled')) {
-                    $penjamin.val('').trigger('change');
+
+                if (!stillAvailable) {
+                    $penjamin.val('');
                 }
+
+                $penjamin.trigger('change.select2');
             };
             $layanan.on('change', syncOptions);
             syncOptions();

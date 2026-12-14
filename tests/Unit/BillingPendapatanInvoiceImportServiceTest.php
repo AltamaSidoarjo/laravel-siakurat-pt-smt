@@ -6,7 +6,6 @@ use App\Models\Coa;
 use App\Models\FakturPenjualan;
 use App\Models\MappingPenjaminPiutang;
 use App\Models\Pelaksana;
-use App\Services\Bridging\BillingApiClient;
 use App\Services\Bridging\BillingPendapatanApiService;
 use App\Services\Bridging\BillingPendapatanInvoiceImportService;
 use App\Services\Bridging\BridgingPendapatanService;
@@ -23,8 +22,6 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
 {
     private BillingPendapatanApiService $candidateService;
 
-    private BillingApiClient $apiClient;
-
     private LogAktifitasService $logService;
 
     private BillingPendapatanInvoiceImportService $service;
@@ -38,7 +35,6 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         $this->prepareTables();
 
         $this->candidateService = Mockery::mock(BillingPendapatanApiService::class);
-        $this->apiClient = Mockery::mock(BillingApiClient::class);
         $this->logService = Mockery::mock(LogAktifitasService::class);
         $this->candidateService
             ->shouldReceive('getPenjaminOptions')
@@ -52,7 +48,6 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         $this->invoiceService = new InvoicePendapatanService(new BukuBesarService, $this->logService);
         $this->service = new BillingPendapatanInvoiceImportService(
             $this->candidateService,
-            $this->apiClient,
             $this->logService,
             $this->invoiceService,
         );
@@ -75,12 +70,21 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
 
         $this->expectCandidates($candidates);
         foreach ($candidates as $candidate) {
-            $this->apiClient->shouldReceive('getAkun')
+            $this->candidateService->shouldReceive('getTagihanKunjungan')
                 ->once()
                 ->with($candidate['external_id'])
-                ->andReturn([
-                    ['akun' => '440410001', 'biaya' => 100_000, 'jml' => 2, 'job' => 'Pelayanan'],
-                ]);
+                ->andReturn($this->tagihanPayload($candidate['external_id'], [[
+                    'nama' => 'Pelayanan',
+                    'qty' => 2.0,
+                    'harga' => 100_000.0,
+                    'jumlah' => 200_000.0,
+                    'dokterId' => null,
+                    'dokterNama' => null,
+                    'kelompokTagihanId' => '0207',
+                    'kelompokTagihanNama' => 'Pemeriksaan',
+                    'akunNomor' => '440410001',
+                    'akunNama' => 'Pendapatan Poli',
+                ]]));
         }
         $this->logService->shouldReceive('log')->times(4);
 
@@ -195,7 +199,7 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         $this->createCoa('440410001', 'Pendapatan Poli', 'Pendapatan');
         $candidate = [...$this->candidate('ext-igd', 'IGD-001'), 'status_lanjut' => 'IGD'];
         $this->expectCandidates([$candidate]);
-        $this->apiClient->shouldNotReceive('getAkun');
+        $this->candidateService->shouldNotReceive('getTagihanKunjungan');
         $this->logService->shouldNotReceive('log');
 
         $result = $this->import(['ext-igd']);
@@ -322,10 +326,26 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         $revenue = Coa::query()->where('kode', '440410001')->firstOrFail();
 
         $this->expectCandidates([$this->candidate()]);
-        $this->apiClient->shouldReceive('getAkun')->once()->andReturn([
-            ['akun' => '440410001', 'biaya' => 200_000, 'jml' => 1, 'job' => 'Pelayanan'],
-            ['akun' => '440410001', 'biaya' => -50_000, 'jml' => 1, 'job' => 'Koreksi'],
-        ]);
+        $this->candidateService->shouldReceive('getTagihanKunjungan')->once()->andReturn($this->tagihanPayload('ext-1', [
+            [
+                'nama' => 'Pelayanan',
+                'qty' => 1.0,
+                'harga' => 200_000.0,
+                'jumlah' => 200_000.0,
+                'dokterId' => null,
+                'dokterNama' => null,
+                'akunNomor' => '440410001',
+            ],
+            [
+                'nama' => 'Koreksi',
+                'qty' => 1.0,
+                'harga' => -50_000.0,
+                'jumlah' => -50_000.0,
+                'dokterId' => null,
+                'dokterNama' => null,
+                'akunNomor' => '440410001',
+            ],
+        ]));
         $this->logService->shouldReceive('log')->once();
 
         $result = $this->import(['ext-1']);
@@ -339,7 +359,7 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         ]);
     }
 
-    public function test_invoice_detail_trims_job_and_maps_only_an_exact_active_project_code(): void
+    public function test_invoice_detail_maps_active_pelaksana_by_dokter_id_or_name(): void
     {
         $this->createRequiredCoas();
         $active = Pelaksana::query()->create([
@@ -354,13 +374,44 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         ]);
 
         $this->expectCandidates([$this->candidate()]);
-        $this->apiClient->shouldReceive('getAkun')->once()->andReturn([
-            ['akun' => '440410001', 'biaya' => 10_000, 'jml' => 1, 'job' => '1_ALMIRA_SYAMSURI'],
-            ['akun' => '440410001', 'biaya' => 10_000, 'jml' => 1, 'job' => '1_almira_syamsuri'],
-            ['akun' => '440410001', 'biaya' => 10_000, 'jml' => 1, 'job' => ' 1_ALMIRA_SYAMSURI'],
-            ['akun' => '440410001', 'biaya' => 10_000, 'jml' => 1, 'job' => '1_NOVIA'],
-            ['akun' => '440410001', 'biaya' => 10_000, 'jml' => 1, 'job' => null],
-        ]);
+        $this->candidateService->shouldReceive('getTagihanKunjungan')->once()->andReturn($this->tagihanPayload('ext-1', [
+            [
+                'nama' => 'Konsultasi Dokter 1',
+                'qty' => 1.0,
+                'harga' => 10_000.0,
+                'jumlah' => 10_000.0,
+                'dokterId' => '1_ALMIRA_SYAMSURI',
+                'dokterNama' => 'Almira Syamsuri, dr.',
+                'akunNomor' => '440410001',
+            ],
+            [
+                'nama' => 'Konsultasi Dokter 2',
+                'qty' => 1.0,
+                'harga' => 10_000.0,
+                'jumlah' => 10_000.0,
+                'dokterId' => 'uuid-dokter-almira',
+                'dokterNama' => ' almira syamsuri, dr. ',
+                'akunNomor' => '440410001',
+            ],
+            [
+                'nama' => 'Tindakan Dokter Nonaktif',
+                'qty' => 1.0,
+                'harga' => 10_000.0,
+                'jumlah' => 10_000.0,
+                'dokterId' => '1_NOVIA',
+                'dokterNama' => 'Novia, dr.',
+                'akunNomor' => '440410001',
+            ],
+            [
+                'nama' => 'Obat Farmasi',
+                'qty' => 1.0,
+                'harga' => 10_000.0,
+                'jumlah' => 10_000.0,
+                'dokterId' => null,
+                'dokterNama' => null,
+                'akunNomor' => '440410001',
+            ],
+        ]));
         $this->logService->shouldReceive('log')->once();
 
         $result = $this->import(['ext-1']);
@@ -373,16 +424,92 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
             ->count());
         $this->assertDatabaseHas('faktur_penjualan_rinci', [
             'pelaksana_id' => null,
-            'kode_proyek' => '1_almira_syamsuri',
-        ]);
-        $this->assertDatabaseMissing('faktur_penjualan_rinci', ['kode_proyek' => ' 1_ALMIRA_SYAMSURI']);
-        $this->assertDatabaseHas('faktur_penjualan_rinci', [
-            'pelaksana_id' => null,
-            'kode_proyek' => '1_NOVIA',
+            'kode_proyek' => 'Novia, dr.',
+            'catatan' => 'Tindakan Dokter Nonaktif',
         ]);
         $this->assertDatabaseHas('faktur_penjualan_rinci', [
             'pelaksana_id' => null,
             'kode_proyek' => null,
+            'catatan' => 'Obat Farmasi',
+        ]);
+    }
+
+    public function test_import_preserves_tagihan_item_jumlah_across_multiple_tagihan_groups(): void
+    {
+        $this->createRequiredCoas();
+        $this->createCoa('320203', 'Pendapatan lain-lain', 'Pendapatan');
+        $this->createCoa('410002', 'IGD Periksa Dokter', 'Pendapatan');
+        $this->createCoa('450000', 'Pendapatan Farmasi', 'Pendapatan');
+
+        $candidate = [...$this->candidate('3d4000fa', '2608249JY0Z1', 'Umum', 'IZWAR QUSHAYYI, AN'), 'status_lanjut' => 'Rawat Jalan'];
+        $this->expectCandidates([$candidate]);
+        $this->candidateService->shouldReceive('getTagihanKunjungan')
+            ->once()
+            ->with('3d4000fa')
+            ->andReturn([
+                'kunjungan' => [
+                    'kunjunganId' => '3d4000fa',
+                    'nomorReg' => '2608249JY0Z1',
+                    'rm' => '0143186',
+                    'nama' => 'IZWAR QUSHAYYI, AN',
+                    'total' => 40565.03,
+                ],
+                'tagihan' => [
+                    [
+                        'nomor' => '466938471076238',
+                        'jumlah' => 40000.0,
+                        'item' => [
+                            [
+                                'nama' => 'Karcis IGD',
+                                'qty' => 1.0,
+                                'harga' => 15000.0,
+                                'jumlah' => 15000.0,
+                                'dokterId' => 'dok-1',
+                                'dokterNama' => 'dr. Dila Prasetya Belinda',
+                                'akunNomor' => '320203',
+                            ],
+                            [
+                                'nama' => 'Jasa Periksa IGD Malam',
+                                'qty' => 1.0,
+                                'harga' => 25000.0,
+                                'jumlah' => 25000.0,
+                                'dokterId' => 'dok-1',
+                                'dokterNama' => 'dr. Dila Prasetya Belinda',
+                                'akunNomor' => '410002',
+                            ],
+                        ],
+                    ],
+                    [
+                        'nomor' => '467475067016159',
+                        'jumlah' => 565.03,
+                        'item' => [
+                            [
+                                'nama' => 'Antasida tab (G)',
+                                'qty' => 3.0,
+                                'harga' => 188.34,
+                                'jumlah' => 565.03,
+                                'dokterId' => null,
+                                'dokterNama' => null,
+                                'akunNomor' => '450000',
+                            ],
+                        ],
+                    ],
+                ],
+            ]);
+        $this->logService->shouldReceive('log')->once();
+
+        $result = $this->import(['3d4000fa']);
+
+        $this->assertTrue($result[0]['berhasil']);
+        $this->assertDatabaseHas('faktur_penjualan', [
+            'nomor_faktur' => '2608249JY0Z1',
+            'grandtotal' => 40565.03,
+        ]);
+        $this->assertDatabaseHas('faktur_penjualan_rinci', [
+            'catatan' => 'Antasida tab (G)',
+            'kuantitas' => 3.0,
+            'harga' => 188.34,
+            'subtotal' => 565.03,
         ]);
     }
 
@@ -612,7 +739,7 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
 
         $this->expectCandidates($candidates);
         $this->expectRevenueDetails('ext-ok');
-        $this->apiClient->shouldNotReceive('getAkun')->with('ext-fail');
+        $this->candidateService->shouldNotReceive('getTagihanKunjungan')->with('ext-fail');
         $this->logService->shouldReceive('log')->once();
 
         $result = $this->import(['ext-ok', 'ext-fail']);
@@ -635,9 +762,18 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
             $this->candidate('ext-fail', 'RJ-FAIL'),
         ]);
         $this->expectRevenueDetails('ext-ok');
-        $this->apiClient->shouldReceive('getAkun')->once()->with('ext-fail')->andReturn([
-            ['akun' => 'MISSING', 'biaya' => 100_000, 'jml' => 1, 'job' => null],
-        ]);
+        $this->candidateService->shouldReceive('getTagihanKunjungan')
+            ->once()
+            ->with('ext-fail')
+            ->andReturn($this->tagihanPayload('ext-fail', [[
+                'nama' => 'Tindakan Tanpa Mapping',
+                'qty' => 1.0,
+                'harga' => 100_000.0,
+                'jumlah' => 100_000.0,
+                'dokterId' => null,
+                'dokterNama' => null,
+                'akunNomor' => 'MISSING',
+            ]]));
         $this->logService->shouldReceive('log')->once();
 
         $result = $this->import(['ext-ok', 'ext-fail']);
@@ -676,7 +812,7 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
         ]);
 
         $this->expectCandidates([$this->candidate()]);
-        $this->apiClient->shouldNotReceive('getAkun');
+        $this->candidateService->shouldNotReceive('getTagihanKunjungan');
         $this->logService->shouldNotReceive('log');
 
         $result = $this->import(['ext-1']);
@@ -811,9 +947,37 @@ class BillingPendapatanInvoiceImportServiceTest extends TestCase
 
     private function expectRevenueDetails(string $externalId): void
     {
-        $this->apiClient->shouldReceive('getAkun')->once()->with($externalId)->andReturn([
-            ['akun' => '440410001', 'biaya' => 100_000, 'jml' => 1, 'job' => null],
-        ]);
+        $this->candidateService
+            ->shouldReceive('getTagihanKunjungan')
+            ->once()
+            ->with($externalId)
+            ->andReturn($this->tagihanPayload($externalId, [[
+                'nama' => 'Tindakan Poli',
+                'qty' => 1.0,
+                'harga' => 100_000.0,
+                'jumlah' => 100_000.0,
+                'dokterId' => null,
+                'dokterNama' => null,
+                'kelompokTagihanId' => '0207',
+                'kelompokTagihanNama' => 'Pemeriksaan',
+                'akunNomor' => '440410001',
+                'akunNama' => 'Pendapatan Poli',
+            ]]));
+    }
+
+    private function tagihanPayload(string $kunjunganId, array $items): array
+    {
+        return [
+            'kunjungan' => [
+                'kunjunganId' => $kunjunganId,
+                'total' => round((float) collect($items)->sum('jumlah'), 2),
+            ],
+            'tagihan' => [[
+                'nomor' => 'TAG-'.$kunjunganId,
+                'jumlah' => round((float) collect($items)->sum('jumlah'), 2),
+                'item' => $items,
+            ]],
+        ];
     }
 
     private function import(array $externalIds): array

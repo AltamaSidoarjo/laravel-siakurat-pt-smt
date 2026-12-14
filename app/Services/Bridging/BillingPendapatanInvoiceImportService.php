@@ -24,7 +24,6 @@ class BillingPendapatanInvoiceImportService
 
     public function __construct(
         private readonly BillingPendapatanApiService $billingPendapatanApiService,
-        private readonly BillingApiClient $billingApiClient,
         private readonly LogAktifitasService $logService,
         private readonly InvoicePendapatanService $invoicePendapatanService,
     ) {}
@@ -143,9 +142,9 @@ class BillingPendapatanInvoiceImportService
         $this->pastikanBelumDiimpor($noRawat);
 
         $tanggalRegistrasi = $this->normalisasiTanggal($billing['tanggal_registrasi'] ?? null);
-        $rincianInvoice = $this->siapkanRincianInvoice(
-            $this->billingApiClient->getAkun((string) $billing['external_id']),
-        );
+        $tagihanKunjungan = $this->billingPendapatanApiService->getTagihanKunjungan((string) $billing['external_id']);
+        $kunjunganApi = is_array($tagihanKunjungan['kunjungan'] ?? null) ? $tagihanKunjungan['kunjungan'] : [];
+        $rincianInvoice = $this->siapkanRincianInvoice($tagihanKunjungan['tagihan'] ?? []);
         $grandtotal = round((float) collect($rincianInvoice)->sum('subtotal'), 2);
 
         if ($grandtotal <= 0) {
@@ -157,6 +156,7 @@ class BillingPendapatanInvoiceImportService
 
         DB::transaction(function () use (
             $billing,
+            $kunjunganApi,
             $noRawat,
             $tanggalRegistrasi,
             $rincianInvoice,
@@ -187,11 +187,18 @@ class BillingPendapatanInvoiceImportService
             $invoice->status_proses = 0;
             $invoice->created_by = $actor;
             $invoice->updated_by = $actor;
+            $namaPasien = trim((string) ($billing['nama_pasien'] ?? '')) !== ''
+                ? (string) $billing['nama_pasien']
+                : (string) ($kunjunganApi['nama'] ?? '');
+            $nomerRekamMedis = trim((string) ($billing['nomer_rekam_medis'] ?? '')) !== ''
+                ? trim((string) $billing['nomer_rekam_medis'])
+                : trim((string) ($kunjunganApi['rm'] ?? ''));
+
             $invoice->nama_poli = (string) ($billing['nama_poli'] ?? '');
             $invoice->nama_dokter = (string) ($billing['nama_dokter'] ?? '');
-            $invoice->nama_pasien = (string) ($billing['nama_pasien'] ?? '');
+            $invoice->nama_pasien = $namaPasien;
             $invoice->nomer_rawat = $noRawat;
-            $invoice->nomer_rekam_medis = trim((string) ($billing['nomer_rekam_medis'] ?? ''));
+            $invoice->nomer_rekam_medis = $nomerRekamMedis;
             $invoice->tanggal_registrasi = $tanggalRegistrasi;
             $invoice->kode_penjamin = (string) $billing['penjamin_id'];
             $invoice->nama_penjamin = $penjamin['nama'];
@@ -218,7 +225,7 @@ class BillingPendapatanInvoiceImportService
                 'user_importer' => $actor,
                 'import_time' => now(),
                 'dokter' => (string) ($billing['nama_dokter'] ?? ''),
-                'nama_pasien' => (string) ($billing['nama_pasien'] ?? ''),
+                'nama_pasien' => $namaPasien,
                 'penjamin' => (string) ($billing['penjamin'] ?? ''),
                 'poli' => (string) ($billing['nama_poli'] ?? ''),
                 'status_layanan' => (string) ($billing['status_lanjut'] ?? ''),
@@ -241,97 +248,159 @@ class BillingPendapatanInvoiceImportService
         ];
     }
 
-    private function siapkanRincianInvoice(array $rincianApi): array
+    private function siapkanRincianInvoice(array $tagihanList): array
     {
-        if ($rincianApi === []) {
-            throw new RuntimeException('Rincian akun Billing API tidak ditemukan.');
+        if ($tagihanList === []) {
+            throw new RuntimeException('Rincian tagihan Billing API tidak ditemukan.');
         }
 
         $barisValid = [];
+        $lineNumber = 0;
 
-        foreach ($rincianApi as $index => $row) {
-            if (! is_array($row)) {
-                throw new RuntimeException(sprintf('Rincian akun baris %d tidak valid.', $index + 1));
+        foreach ($tagihanList as $tagihan) {
+            if (! is_array($tagihan)) {
+                throw new RuntimeException('Struktur tagihan Billing API tidak valid.');
             }
 
-            $kodeAkun = trim((string) ($row['akun'] ?? ''));
-            $kodeProyek = trim((string) ($row['job'] ?? ''));
-            $biaya = $row['biaya'] ?? null;
-            $jumlah = $row['jml'] ?? null;
-
-            if ($kodeAkun === '') {
-                throw new RuntimeException(sprintf('Kode akun baris %d tidak tersedia.', $index + 1));
+            $items = $tagihan['item'] ?? [];
+            if (! is_array($items)) {
+                throw new RuntimeException('Struktur item tagihan Billing API tidak valid.');
             }
 
-            if (! is_numeric($biaya) || ! is_numeric($jumlah)) {
-                throw new RuntimeException(sprintf('Nominal akun %s tidak valid.', $kodeAkun));
-            }
+            foreach ($items as $item) {
+                $lineNumber++;
 
-            $subtotal = round((float) $biaya * (float) $jumlah, 2);
-            if (! is_finite($subtotal)) {
-                throw new RuntimeException(sprintf('Nominal akun %s tidak valid.', $kodeAkun));
-            }
+                if (! is_array($item)) {
+                    throw new RuntimeException(sprintf('Rincian tagihan baris %d tidak valid.', $lineNumber));
+                }
 
-            if ($subtotal == 0.0) {
-                continue;
-            }
+                $namaItem = trim((string) ($item['nama'] ?? ''));
+                $kodeAkun = trim((string) ($item['akunNomor'] ?? ''));
+                $dokterId = trim((string) ($item['dokterId'] ?? ''));
+                $dokterNama = trim((string) ($item['dokterNama'] ?? ''));
+                $kelompokTagihanNama = trim((string) ($item['kelompokTagihanNama'] ?? ''));
+                $harga = $item['harga'] ?? null;
+                $qty = $item['qty'] ?? null;
+                $jumlah = $item['jumlah'] ?? null;
 
-            $barisValid[] = [
-                'kode_akun' => $kodeAkun,
-                'harga' => (float) $biaya,
-                'kuantitas' => (float) $jumlah,
-                'subtotal' => $subtotal,
-                'job' => $kodeProyek !== '' ? $kodeProyek : null,
-            ];
+                if ($kodeAkun === '') {
+                    $label = $namaItem !== '' ? $namaItem : sprintf('baris %d', $lineNumber);
+                    throw new RuntimeException(sprintf('Kode akun item %s tidak tersedia.', $label));
+                }
+
+                if (is_numeric($jumlah)) {
+                    $subtotal = round((float) $jumlah, 2);
+                    $hargaNumeric = is_numeric($harga) ? (float) $harga : $subtotal;
+                    $qtyNumeric = is_numeric($qty) ? (float) $qty : 1.0;
+                } elseif (is_numeric($harga) && is_numeric($qty)) {
+                    $hargaNumeric = (float) $harga;
+                    $qtyNumeric = (float) $qty;
+                    $subtotal = round($hargaNumeric * $qtyNumeric, 2);
+                } else {
+                    throw new RuntimeException(sprintf('Nominal akun %s tidak valid.', $kodeAkun));
+                }
+
+                if (! is_finite($subtotal) || ! is_finite($hargaNumeric) || ! is_finite($qtyNumeric)) {
+                    throw new RuntimeException(sprintf('Nominal akun %s tidak valid.', $kodeAkun));
+                }
+
+                if ($subtotal == 0.0) {
+                    continue;
+                }
+
+                $barisValid[] = [
+                    'kode_akun' => $kodeAkun,
+                    'harga' => $hargaNumeric,
+                    'kuantitas' => $qtyNumeric,
+                    'subtotal' => $subtotal,
+                    'dokter_id' => $dokterId !== '' ? $dokterId : null,
+                    'dokter_nama' => $dokterNama !== '' ? $dokterNama : null,
+                    'catatan' => $namaItem !== ''
+                        ? $namaItem
+                        : ($kelompokTagihanNama !== '' ? $kelompokTagihanNama : 'Billing API - '.$kodeAkun),
+                ];
+            }
         }
 
         if ($barisValid === []) {
-            throw new RuntimeException('Rincian akun Billing API tidak memiliki nominal yang dapat diinvoice.');
+            throw new RuntimeException('Rincian tagihan Billing API tidak memiliki nominal yang dapat diinvoice.');
         }
 
         $coaLookup = $this->muatCoaPendapatan(array_column($barisValid, 'kode_akun'));
-        $pelaksanaLookup = $this->muatPelaksanaAktif(array_column($barisValid, 'job'));
+        $pelaksanaLookup = $this->muatPelaksanaAktif($barisValid);
 
         return collect($barisValid)
             ->map(function (array $row) use ($coaLookup, $pelaksanaLookup): array {
                 /** @var Coa $coa */
                 $coa = $coaLookup->get($row['kode_akun']);
-                /** @var Pelaksana|null $pelaksana */
-                $pelaksana = $row['job'] === null
-                    ? null
-                    : $pelaksanaLookup->get($row['job']);
+                $pelaksana = $this->resolvePelaksana($row, $pelaksanaLookup);
 
                 return [
                     'coa_id' => (int) $coa->id,
                     'pelaksana_id' => $pelaksana?->id,
-                    'kode_proyek' => $row['job'],
+                    'kode_proyek' => $pelaksana?->no_proyek ?? $row['dokter_nama'],
                     'harga' => $row['harga'],
                     'kuantitas' => $row['kuantitas'],
                     'subtotal' => $row['subtotal'],
-                    'catatan' => $row['job'] ?? 'Billing API - '.$row['kode_akun'],
+                    'catatan' => $row['catatan'],
                 ];
             })
             ->values()
             ->all();
     }
 
-    private function muatPelaksanaAktif(array $kodeProyek): Collection
+    private function muatPelaksanaAktif(array $barisValid): array
     {
-        $kodeUnik = collect($kodeProyek)
-            ->filter(fn (mixed $kode) => is_string($kode) && $kode !== '')
+        $dokterIds = collect($barisValid)
+            ->pluck('dokter_id')
+            ->filter(fn (mixed $id): bool => is_string($id) && $id !== '')
             ->uniqueStrict()
             ->values();
+        $dokterNames = collect($barisValid)
+            ->pluck('dokter_nama')
+            ->filter(fn (mixed $nama): bool => is_string($nama) && $nama !== '')
+            ->map(fn (string $nama): string => Str::lower($nama))
+            ->unique()
+            ->values();
 
-        if ($kodeUnik->isEmpty()) {
-            return collect();
+        if ($dokterIds->isEmpty() && $dokterNames->isEmpty()) {
+            return ['byNoProyek' => collect(), 'byNama' => collect()];
         }
 
-        return Pelaksana::query()
+        $pelaksanaList = Pelaksana::query()
             ->where('status_aktif', true)
-            ->whereIn('no_proyek', $kodeUnik)
-            ->get()
-            ->filter(fn (Pelaksana $pelaksana) => $kodeUnik->containsStrict((string) $pelaksana->no_proyek))
-            ->keyBy('no_proyek');
+            ->where(function ($query) use ($dokterIds, $dokterNames): void {
+                if ($dokterIds->isNotEmpty()) {
+                    $query->whereIn('no_proyek', $dokterIds);
+                }
+                if ($dokterNames->isNotEmpty()) {
+                    $placeholders = implode(', ', array_fill(0, $dokterNames->count(), '?'));
+                    $method = $dokterIds->isNotEmpty() ? 'orWhereRaw' : 'whereRaw';
+                    $query->{$method}("LOWER(TRIM(nama_pelaksana)) IN ({$placeholders})", $dokterNames->all());
+                }
+            })
+            ->get();
+
+        return [
+            'byNoProyek' => $pelaksanaList
+                ->filter(fn (Pelaksana $pelaksana): bool => $dokterIds->containsStrict((string) $pelaksana->no_proyek))
+                ->keyBy('no_proyek'),
+            'byNama' => $pelaksanaList
+                ->keyBy(fn (Pelaksana $pelaksana): string => Str::lower(trim((string) $pelaksana->nama_pelaksana))),
+        ];
+    }
+
+    private function resolvePelaksana(array $row, array $pelaksanaLookup): ?Pelaksana
+    {
+        if ($row['dokter_id'] !== null && $pelaksanaLookup['byNoProyek']->has($row['dokter_id'])) {
+            return $pelaksanaLookup['byNoProyek']->get($row['dokter_id']);
+        }
+
+        if ($row['dokter_nama'] !== null) {
+            return $pelaksanaLookup['byNama']->get(Str::lower($row['dokter_nama']));
+        }
+
+        return null;
     }
 
     private function muatCoaPendapatan(array $kodeAkun): Collection
