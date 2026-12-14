@@ -209,6 +209,19 @@ Every implementation plan, specification, and PR for a new module or submodule M
 
 ---
 
+## When Implementing a Module or Feature Referencing COA
+Whenever a new module, submodule, or database migration introduces a column or foreign key referencing `coa.id` (e.g. `coa_id`, `akun_*_id`, `*_coa_id`), you MUST evaluate and complete the following COA deletion integrity checklist:
+1. **Classify the reference**:
+   - **Configuration / Mapping / Setting / Preference** (e.g. `mapping_*`, `setting_*`, `*_mapping_coa`, `preferensi_perusahaan`): Register the table and its exact COA column name in `CoaService::configurationReferences()` (used by `CoaService::isReferencedInConfigurations()`). This is **mandatory even when the foreign key uses `ON DELETE CASCADE` or `ON DELETE SET NULL`** (to prevent silent configuration/data loss when a COA is deleted), and **critical for `ON DELETE RESTRICT`** (to prevent HTTP 500 `SQLSTATE[23000]` / `1451` errors).
+   - **Financial Transaction / Ledger Mutation** (e.g. `bukubesar`, `jurnal_umum_rinci`, `kasbank_*`, invoices, payments): Register the check in `CoaService::hasTransactions()`.
+   - **Exemption**: Only pure audit logs or denormalized historical snapshots without an active foreign-key dependency on `coa.id` may be omitted (document the reason explicitly).
+2. **Verify exact table & column names**: Derive table names from the Eloquent model (`(new Model())->getTable()`) where available and verify actual column names in the migration/schema (e.g. `pendapatan_kamar_coa_id`, not `coa_id`). Never mask column mismatches with `Schema::hasColumn()`.
+3. **Tests & Documentation**:
+   - Add a deletion-integrity test case in `tests/Feature/CoaDeletionIntegrityTest.php`.
+   - Update `dokumentasi/bukubesar-coa.md` (`isReferencedInConfigurations()` / `hasTransactions()` list) and `dokumentasi/fondasi/konvensi-bukubesar-coa.md` if cross-cutting rules change.
+
+---
+
 ## When Fixing Bugs
 - First identify the root cause.
 - Prefer minimal, targeted fixes.
@@ -280,8 +293,8 @@ documentation updates as part of the change, not an afterthought.
 ### When Changing Cross-Cutting Behavior
 - Authorization / middleware / roles → update `dokumentasi/fondasi/sistem-otorisasi.md`.
 - SIMRS connection or bridging read patterns → update `dokumentasi/fondasi/integrasi-simrs.md`.
-- COA / Jurnal Umum / Buku Besar / `BukuBesarService` → update
-  `dokumentasi/fondasi/konvensi-bukubesar-coa.md` (and affected module docs).
+- COA / Jurnal Umum / Buku Besar / `BukuBesarService` / integritas hapus COA (`CoaService`) → update
+  `dokumentasi/fondasi/konvensi-bukubesar-coa.md` and `dokumentasi/bukubesar-coa.md` (and affected module docs).
 - Architecture, layering, or shared services → update `dokumentasi/fondasi/overview-arsitektur.md`.
 - New domain terms → update `dokumentasi/fondasi/glosarium.md`.
 
@@ -327,4 +340,5 @@ documentation updates as part of the change, not an afterthought.
 - [ ] Perubahan alur bisnis/efek samping (buku besar, log, transaksi) diperbarui di flowchart & algoritma.
 - [ ] Perubahan aturan validasi (Form Request) diperbarui di bagian Validasi Request.
 - [ ] Dokumen fondasi diperbarui bila perubahan bersifat lintas modul.
+- [ ] Modul/tabel baru yang menyimpan referensi ke `coa` (`coa_id`/FK) sudah dievaluasi untuk `CoaService::isReferencedInConfigurations()` / `hasTransactions()` dan diperbarui di `dokumentasi/bukubesar-coa.md`.
 - [ ] `dokumentasi/README.md` dan tabel pemetaan di atas tetap konsisten (untuk modul baru).

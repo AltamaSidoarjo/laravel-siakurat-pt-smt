@@ -68,4 +68,5 @@ flowchart TD
 - Sertakan flowchart mermaid untuk setiap alur (baca/tulis/hapus/proses khusus).
 - Daftar fungsi harus mencerminkan nama method nyata di kode, bukan asumsi.
 - Sebutkan efek samping lintas modul (mis. `BukuBesarService`, `LogAktifitasService`).
+- Jika modul memiliki tabel/kolom yang mereferensikan `coa.id`, evaluasi dan daftarkan ke `CoaService::isReferencedInConfigurations()` (untuk konfigurasi/mapping) atau `CoaService::hasTransactions()` (untuk transaksi), lalu perbarui `dokumentasi/bukubesar-coa.md`.
 - Perbarui dokumen ini setiap ada perubahan kode pada modul terkait (lihat `AGENTS.md` — Documentation Policy).

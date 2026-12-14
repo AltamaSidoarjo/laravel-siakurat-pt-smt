@@ -153,25 +153,37 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["DELETE /bukubesar/coa/{id}"] --> B["CoaController::destroy()"]
-    B --> C["CoaService::canDelete(coa)"]
-    C --> D{"Boleh Dihapus?"}
-    D -- Tidak (Punya Anak / Riwayat Transaksi / Terdaftar Mapping) --> E["Redirect edit dengan pesan error spesifik"]
-    D -- Ya --> F["CoaService::delete(coa)"]
-    F --> G["DB::transaction"]
-    G --> H["LogAktifitasService::log('COA', delete)"]
-    H --> I["coa->delete()"]
-    I --> J["Redirect index sukses"]
+    B --> C["CoaService::delete(coa)"]
+    C --> D["CoaService::canDelete(coa): hasChildren / hasTransactions / isReferencedInConfigurations"]
+    D --> E{"Boleh Dihapus?"}
+    E -- Tidak --> F["Lempar DomainException"]
+    E -- Ya --> G["DB::transaction: LogAktifitasService::log() + coa->delete()"]
+    G -- "FK Constraint 23000 / 1451" --> F
+    F --> H["Controller tangkap DomainException -> Redirect edit dengan error"]
+    G -- Sukses --> I["Redirect index sukses"]
 ```
 
 ### Algoritma
 
-1. Controller memanggil `CoaService::canDelete($coa)`:
+1. `CoaController::edit()` memanggil `CoaService::hasChildren((int) $coa->id)` satu kali lalu meneruskannya ke `CoaService::canDelete($coa, $hasChild)` untuk menentukan status tombol Hapus pada UI.
+2. `CoaController::destroy()` memanggil `CoaService::delete($coa)` di dalam blok `try/catch (DomainException)` agar pemeriksaan integritas hanya dieksekusi sekali:
    - Menolak jika akun memiliki akun turunan (`hasChildren()`).
-   - Menolak jika akun memiliki riwayat transaksi keuangan / buku besar (`hasTransactions()`, mencakup `bukubesar`, `jurnal_umum_rinci`, `kasbank_penerimaan`, `kasbank_pembayaran`, faktur & tanda terima).
-   - Menolak jika akun masih digunakan pada konfigurasi pemetaan akun sistem (`isReferencedInConfigurations()`, mencakup `mapping_pendapatan_*`, `mapping_coa_simrs`, `setting_rba`).
-2. Jika tidak diizinkan, pengguna diredirect kembali ke halaman edit dengan pesan error spesifik; tombol hapus pada form edit juga otomatis dinonaktifkan (`disabled`).
-3. Jika diizinkan, `CoaService::delete()` membungkus pencatatan log aktivitas dan operasi delete dalam `DB::transaction`.
-4. Jika dipanggil di luar controller tanpa izin, `delete()` melemparkan `\DomainException`.
+   - Menolak jika akun memiliki riwayat transaksi keuangan / buku besar (`hasTransactions()`, mencakup `bukubesar`, `jurnal_umum_rinci`, `kasbank_penerimaan`, `kasbank_penerimaan_rinci`, `kasbank_pembayaran`, `kasbank_pembayaran_rinci`, `faktur_penjualan`, `penerimaan_penjualan`, dan `pembayaran_pembelian`).
+   - Menolak jika akun masih digunakan pada konfigurasi pemetaan akun sistem (`isReferencedInConfigurations()` / `configurationReferences()`), mencakup:
+     - `mapping_pendapatan` (`coa_id`)
+     - `mapping_pendapatan_kamar` (`pendapatan_kamar_coa_id`)
+     - `mapping_pendapatan_umum` (`coa_id`)
+     - `mapping_pendapatan_jual_obat` (`coa_id`)
+     - `mapping_lawan_pendapatan_simrs` (`coa_id`)
+     - `mapping_coa_simrs` (`coa_id`)
+     - `setting_rba` (`coa_id`)
+     - `indikator_kinerja_mapping_coa` (`coa_id`)
+     - `setting_arus_kas_coa` (`coa_id`)
+     - `setting_arus_kas_pengecualian` (`coa_id`)
+     - `preferensi_perusahaan` (`coa_id`)
+     - `saldo_akun` (`coa_id`)
+3. Jika tidak diizinkan (atau jika terjadi *race condition* foreign key constraint violation SQLSTATE `23000` / error `1451` saat `delete()`), `CoaService::delete()` melempar `\DomainException`, dan `CoaController::destroy()` meredirect kembali ke halaman edit dengan pesan error spesifik. Tombol hapus pada form edit juga otomatis dinonaktifkan (`disabled`).
+4. Jika diizinkan, `CoaService::delete()` membungkus pencatatan log aktivitas dan operasi delete dalam `DB::transaction`.
 
 ## Fungsi yang Dipanggil
 
@@ -189,7 +201,7 @@ flowchart TD
 ## Catatan Penting Bisnis
 
 - Struktur COA bersifat **hirarkis**; akun induk tidak bisa dihapus selama punya turunan.
-- Akun yang **memiliki riwayat transaksi keuangan / buku besar** atau **terdaftar pada mapping konfigurasi** tidak dapat dihapus demi integritas data keuangan historis.
+- Akun yang **memiliki riwayat transaksi keuangan / buku besar** atau **terdaftar pada mapping konfigurasi** (termasuk konfigurasi ber-FK `ON DELETE CASCADE` seperti Indikator Kinerja dan Pengaturan Arus Kas) tidak dapat dihapus demi mencegah error relasi maupun hilangnya konfigurasi secara diam-diam. Setiap penambahan modul/tabel baru yang menyimpan referensi ke `coa.id` wajib dievaluasi untuk masuk ke `isReferencedInConfigurations()` atau `hasTransactions()` (lihat [Konvensi Buku Besar & COA](fondasi/konvensi-bukubesar-coa.md)).
 - Akun daun yang **sudah punya transaksi buku besar** tidak boleh dijadikan parent.
 - Perubahan parent tidak boleh membentuk **siklus** hirarki.
 - Akun bertipe `Kasbank` tidak menyimpan klasifikasi arus kas (dikosongkan otomatis) dan **selalu dikecualikan** dari pewarisan arus kas (kaskade) agar tetap `NULL`.

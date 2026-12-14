@@ -8,6 +8,7 @@ use App\Http\Requests\Bukubesar\UpdateCoaRequest;
 use App\Models\Coa;
 use App\Services\Bukubesar\CoaService;
 use App\Services\Pengaturan\ReferensiKelompokArusKasService;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -59,11 +60,13 @@ class CoaController extends Controller
 
     public function edit(Coa $coa): View
     {
+        $hasChild = $this->coaService->hasChildren((int) $coa->id);
+
         return view('bukubesar.coa.edit', [
             'page' => 'app',
             'coa' => $coa,
-            'hasChild' => $this->coaService->hasChildren((int) $coa->id),
-            'canDelete' => $this->coaService->canDelete($coa),
+            'hasChild' => $hasChild,
+            'canDelete' => $this->coaService->canDelete($coa, $hasChild),
             'parentOptions' => $this->coaService->getParentOptions((int) $coa->id),
             'tipeOptions' => $this->coaService->getTipeOptions(),
             'referensiKelompok' => $this->referensiKelompokService->getGroupedActive(),
@@ -85,14 +88,13 @@ class CoaController extends Controller
 
     public function destroy(Coa $coa): RedirectResponse
     {
-        $check = $this->coaService->canDelete($coa);
-        if (! $check['allowed']) {
+        try {
+            $this->coaService->delete($coa);
+        } catch (DomainException $exception) {
             return redirect()
                 ->route('bukubesar.coa.edit', $coa)
-                ->with('error', $check['message']);
+                ->with('error', $exception->getMessage());
         }
-
-        $this->coaService->delete($coa);
 
         return redirect()
             ->route('bukubesar.coa.index')

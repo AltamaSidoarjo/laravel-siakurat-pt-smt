@@ -14,13 +14,18 @@ use Tests\TestCase;
 
 class CoaDeletionIntegrityTest extends TestCase
 {
-
     protected function setUp(): void
     {
         parent::setUp();
 
         Schema::disableForeignKeyConstraints();
-        Schema::dropIfExists('mapping_pendapatan_tindakan');
+        Schema::dropIfExists('preferensi_perusahaan');
+        Schema::dropIfExists('setting_arus_kas_pengecualian');
+        Schema::dropIfExists('setting_arus_kas_coa');
+        Schema::dropIfExists('indikator_kinerja_mapping_coa');
+        Schema::dropIfExists('mapping_pendapatan_kamar');
+        Schema::dropIfExists('mapping_pendapatan');
+        Schema::dropIfExists('tipe_coa');
         Schema::dropIfExists('bukubesar');
         Schema::dropIfExists('jurnal_umum_rinci');
         Schema::dropIfExists('coa');
@@ -85,10 +90,57 @@ class CoaDeletionIntegrityTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('mapping_pendapatan_tindakan', function (Blueprint $table) {
+        Schema::create('tipe_coa', function (Blueprint $table) {
             $table->increments('id');
-            $table->string('kd_jenis_prw');
+            $table->string('nama');
+            $table->integer('status_aktif')->default(1);
+            $table->timestamps();
+        });
+
+        Schema::create('mapping_pendapatan', function (Blueprint $table) {
+            $table->increments('mapping_pendapatan_id');
+            $table->string('kode_jenis_perawatan');
+            $table->string('kode_penjamin')->default('UMUM');
             $table->unsignedInteger('coa_id');
+            $table->string('sumber_tindakan')->default('ralan');
+            $table->timestamps();
+        });
+
+        Schema::create('mapping_pendapatan_kamar', function (Blueprint $table) {
+            $table->increments('mapping_pendapatan_kamar_id');
+            $table->string('kode_kamar');
+            $table->string('nama_kamar')->nullable();
+            $table->string('status_aktif', 1)->default('1');
+            $table->unsignedInteger('pendapatan_kamar_coa_id');
+        });
+
+        Schema::create('indikator_kinerja_mapping_coa', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('indikator_id');
+            $table->unsignedInteger('coa_id');
+            $table->string('peran', 30)->default('numerator');
+            $table->boolean('is_excluded')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('setting_arus_kas_coa', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('setting_arus_kas_id');
+            $table->unsignedInteger('coa_id');
+            $table->timestamps();
+        });
+
+        Schema::create('setting_arus_kas_pengecualian', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('coa_id');
+            $table->string('alasan')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('preferensi_perusahaan', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('coa_id')->nullable();
+            $table->string('nama_perusahaan')->nullable();
             $table->timestamps();
         });
     }
@@ -167,17 +219,86 @@ class CoaDeletionIntegrityTest extends TestCase
 
     public function test_it_rejects_deletion_of_coa_referenced_in_system_mapping(): void
     {
-        $coaId = DB::table('coa')->insertGetId([
-            'kode' => '410001',
-            'nama' => 'Pendapatan Tindakan Rawat Jalan',
-            'status_aktif' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->assertDeletionRejectedForConfiguration('410001', 'Pendapatan Tindakan Rawat Jalan', function (int $coaId): void {
+            DB::table('mapping_pendapatan')->insert([
+                'kode_jenis_perawatan' => 'T001',
+                'kode_penjamin' => 'UMUM',
+                'coa_id' => $coaId,
+                'sumber_tindakan' => 'ralan',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+    }
 
-        DB::table('mapping_pendapatan_tindakan')->insert([
-            'kd_jenis_prw' => 'T001',
-            'coa_id' => $coaId,
+    public function test_it_rejects_deletion_of_coa_referenced_in_mapping_pendapatan_kamar(): void
+    {
+        $this->assertDeletionRejectedForConfiguration('402.01.11', 'Pendapatan Kamar Rawat Inap', function (int $coaId): void {
+            DB::table('mapping_pendapatan_kamar')->insert([
+                'kode_kamar' => 'KMR-01',
+                'nama_kamar' => 'Kamar VIP',
+                'status_aktif' => '1',
+                'pendapatan_kamar_coa_id' => $coaId,
+            ]);
+        });
+    }
+
+    public function test_it_rejects_deletion_of_coa_referenced_in_indikator_kinerja_mapping_coa(): void
+    {
+        $this->assertDeletionRejectedForConfiguration('410002', 'Pendapatan Layanan KPI', function (int $coaId): void {
+            DB::table('indikator_kinerja_mapping_coa')->insert([
+                'indikator_id' => 1,
+                'coa_id' => $coaId,
+                'peran' => 'numerator',
+                'is_excluded' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+    }
+
+    public function test_it_rejects_deletion_of_coa_referenced_in_setting_arus_kas_coa(): void
+    {
+        $this->assertDeletionRejectedForConfiguration('410003', 'Pendapatan Arus Kas', function (int $coaId): void {
+            DB::table('setting_arus_kas_coa')->insert([
+                'setting_arus_kas_id' => 1,
+                'coa_id' => $coaId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+    }
+
+    public function test_it_rejects_deletion_of_coa_referenced_in_setting_arus_kas_pengecualian(): void
+    {
+        $this->assertDeletionRejectedForConfiguration('410004', 'Akun Pengecualian Arus Kas', function (int $coaId): void {
+            DB::table('setting_arus_kas_pengecualian')->insert([
+                'coa_id' => $coaId,
+                'alasan' => 'Non-kas',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+    }
+
+    public function test_it_rejects_deletion_of_coa_referenced_in_preferensi_perusahaan(): void
+    {
+        $this->assertDeletionRejectedForConfiguration('310001', 'Akun Preferensi Perusahaan', function (int $coaId): void {
+            DB::table('preferensi_perusahaan')->insert([
+                'coa_id' => $coaId,
+                'nama_perusahaan' => 'RS Uji',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+    }
+
+    public function test_it_renders_edit_page_when_configuration_mapping_tables_exist(): void
+    {
+        $coaId = DB::table('coa')->insertGetId([
+            'kode' => '410005',
+            'nama' => 'Pendapatan Uji Edit',
+            'status_aktif' => 1,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -187,13 +308,47 @@ class CoaDeletionIntegrityTest extends TestCase
         $response = $this
             ->withoutMiddleware(EnsureModuleAccess::class)
             ->actingAs($this->makeUser())
-            ->delete(route('bukubesar.coa.destroy', $coa));
+            ->get(route('bukubesar.coa.edit', $coa));
 
-        $response
-            ->assertRedirect(route('bukubesar.coa.edit', $coa))
-            ->assertSessionHas('error');
+        $response->assertOk();
+    }
 
-        $this->assertDatabaseHas('coa', ['id' => $coaId]);
+    public function test_controller_destroy_redirects_with_error_when_foreign_key_constraint_fails(): void
+    {
+        Schema::enableForeignKeyConstraints();
+        Schema::dropIfExists('temp_coa_fk_guard');
+        Schema::create('temp_coa_fk_guard', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('coa_id');
+            $table->foreign('coa_id')->references('id')->on('coa')->restrictOnDelete();
+        });
+
+        try {
+            $coaId = DB::table('coa')->insertGetId([
+                'kode' => '410006',
+                'nama' => 'Akun Dilindungi FK',
+                'status_aktif' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            DB::table('temp_coa_fk_guard')->insert(['coa_id' => $coaId]);
+
+            $coa = Coa::query()->find($coaId);
+
+            $response = $this
+                ->withoutMiddleware(EnsureModuleAccess::class)
+                ->actingAs($this->makeUser())
+                ->delete(route('bukubesar.coa.destroy', $coa));
+
+            $response
+                ->assertRedirect(route('bukubesar.coa.edit', $coa))
+                ->assertSessionHas('error');
+
+            $this->assertDatabaseHas('coa', ['id' => $coaId]);
+        } finally {
+            Schema::dropIfExists('temp_coa_fk_guard');
+        }
     }
 
     public function test_it_successfully_deletes_clean_leaf_coa(): void
@@ -251,6 +406,32 @@ class CoaDeletionIntegrityTest extends TestCase
         $this->expectException(DomainException::class);
 
         $service->delete($coa);
+    }
+
+    private function assertDeletionRejectedForConfiguration(string $kode, string $nama, callable $seedReference): void
+    {
+        $coaId = DB::table('coa')->insertGetId([
+            'kode' => $kode,
+            'nama' => $nama,
+            'status_aktif' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $seedReference($coaId);
+
+        $coa = Coa::query()->find($coaId);
+
+        $response = $this
+            ->withoutMiddleware(EnsureModuleAccess::class)
+            ->actingAs($this->makeUser())
+            ->delete(route('bukubesar.coa.destroy', $coa));
+
+        $response
+            ->assertRedirect(route('bukubesar.coa.edit', $coa))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('coa', ['id' => $coaId]);
     }
 
     private function makeUser(): User

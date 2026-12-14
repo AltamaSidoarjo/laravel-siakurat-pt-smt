@@ -3,11 +3,22 @@
 namespace App\Services\Bukubesar;
 
 use App\Models\Coa;
+use App\Models\IndikatorKinerjaMappingCoa;
+use App\Models\MappingCoaSimrs;
+use App\Models\MappingLawanPendapatanSimrs;
+use App\Models\MappingPendapatan;
+use App\Models\MappingPendapatanKamar;
+use App\Models\MappingPendapatanUmum;
+use App\Models\PreferensiPerusahaan;
+use App\Models\SettingArusKasCoa;
+use App\Models\SettingArusKasPengecualian;
+use App\Models\SettingRba;
 use App\Models\TipeCoa;
 use App\Services\LogAktifitasService;
 use App\Services\Pengaturan\ReferensiKelompokArusKasService;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -398,16 +409,7 @@ class CoaService
 
     public function isReferencedInConfigurations(int $coaId): bool
     {
-        $mappingTables = [
-            'mapping_pendapatan_tindakan' => 'coa_id',
-            'mapping_pendapatan_kamar' => 'coa_id',
-            'mapping_pendapatan_umum' => 'coa_id',
-            'mapping_lawan_pendapatan_simrs' => 'coa_id',
-            'mapping_coa_simrs' => 'coa_id',
-            'setting_rba' => 'coa_id',
-        ];
-
-        foreach ($mappingTables as $table => $column) {
+        foreach ($this->configurationReferences() as $table => $column) {
             if (Schema::hasTable($table) && DB::table($table)->where($column, $coaId)->exists()) {
                 return true;
             }
@@ -416,9 +418,34 @@ class CoaService
         return false;
     }
 
-    public function canDelete(Coa $coa): array
+    /**
+     * Daftar tabel konfigurasi beserta kolom referensi ke tabel coa.
+     *
+     * @return array<string, string>
+     */
+    private function configurationReferences(): array
     {
-        if ($this->hasChildren((int) $coa->id)) {
+        return [
+            (new MappingPendapatan)->getTable() => 'coa_id',
+            (new MappingPendapatanKamar)->getTable() => 'pendapatan_kamar_coa_id',
+            (new MappingPendapatanUmum)->getTable() => 'coa_id',
+            'mapping_pendapatan_jual_obat' => 'coa_id',
+            (new MappingLawanPendapatanSimrs)->getTable() => 'coa_id',
+            (new MappingCoaSimrs)->getTable() => 'coa_id',
+            (new SettingRba)->getTable() => 'coa_id',
+            (new IndikatorKinerjaMappingCoa)->getTable() => 'coa_id',
+            (new SettingArusKasCoa)->getTable() => 'coa_id',
+            (new SettingArusKasPengecualian)->getTable() => 'coa_id',
+            (new PreferensiPerusahaan)->getTable() => 'coa_id',
+            'saldo_akun' => 'coa_id',
+        ];
+    }
+
+    public function canDelete(Coa $coa, ?bool $hasChildren = null): array
+    {
+        $hasChildren ??= $this->hasChildren((int) $coa->id);
+
+        if ($hasChildren) {
             return [
                 'allowed' => false,
                 'message' => "Akun parent [{$coa->kode}] tidak dapat dihapus karena memiliki akun turunan (sub-akun).",
@@ -452,10 +479,30 @@ class CoaService
             throw new DomainException($check['message']);
         }
 
-        DB::transaction(function () use ($coa) {
-            $this->logService->log('COA', 'delete', $coa->only($this->loggableFields()));
-            $coa->delete();
-        });
+        try {
+            DB::transaction(function () use ($coa) {
+                $this->logService->log('COA', 'delete', $coa->only($this->loggableFields()));
+                $coa->delete();
+            });
+        } catch (QueryException $exception) {
+            if ($this->isForeignKeyConstraintViolation($exception)) {
+                throw new DomainException(
+                    "Akun [{$coa->kode}] tidak dapat dihapus karena masih direferensikan oleh data transaksi atau konfigurasi lain.",
+                    0,
+                    $exception,
+                );
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function isForeignKeyConstraintViolation(QueryException $exception): bool
+    {
+        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+
+        return $sqlState === '23000' || $driverCode === 1451;
     }
 
     private function loggableFields(): array

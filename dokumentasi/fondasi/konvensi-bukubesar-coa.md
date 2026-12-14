@@ -145,6 +145,30 @@ flowchart TD
     G["Transaksi sumber dihapus"] --> H["deleteBySource(sumber, id)"]
 ```
 
+## Integritas Referensi & Penghapusan COA
+
+Penghapusan akun pada `CoaService::delete()` dilindungi oleh `CoaService::canDelete()` melalui tiga lapis pemeriksaan:
+
+1. **Hirarki (`hasChildren()`)** — menolak penghapusan jika akun masih memiliki sub-akun turunan.
+2. **Riwayat Transaksi (`hasTransactions()`)** — menolak jika akun sudah dipakai di `bukubesar`, `jurnal_umum_rinci`, `kasbank_penerimaan*`, `kasbank_pembayaran*`, `faktur_penjualan`, `penerimaan_penjualan`, atau `pembayaran_pembelian`.
+3. **Konfigurasi Sistem (`isReferencedInConfigurations()`)** — menolak jika akun masih terikat di tabel konfigurasi, mapping, atau preferensi.
+
+### Aturan Penambahan Modul / Tabel Baru yang Mereferensikan COA
+
+Setiap kali modul, submodul, atau migrasi baru menambahkan kolom/FK yang menunjuk ke `coa.id` (`coa_id`, `akun_*_id`, `*_coa_id`), pengembang **wajib** menentukan apakah tabel tersebut masuk ke `CoaService` berdasarkan klasifikasinya:
+
+| Klasifikasi Tabel | Target di `CoaService` | Risiko Jika Terlewat (berdasarkan `DELETE_RULE` FK) |
+| --- | --- | --- |
+| Transaksi / mutasi keuangan | `hasTransactions()` | FK `RESTRICT`: HTTP 500 `SQLSTATE[23000]` / `1451` saat hapus COA; merusak integritas historis |
+| Konfigurasi / mapping / setting / preferensi | `isReferencedInConfigurations()` via `configurationReferences()` | FK `RESTRICT`: HTTP 500 saat hapus COA. FK `CASCADE` / `SET NULL`: **konfigurasi terhapus/berubah menjadi `NULL` secara diam-diam** (*silent data loss*) |
+| Log historis murni / snapshot tanpa FK aktif | Tidak perlu didaftarkan *(opsional, catat alasannya)* | — |
+
+Konvensi implementasi:
+
+- Gunakan nama tabel langsung dari Model Eloquent (`(new Model())->getTable()`) bila model tersedia, dan verifikasi nama kolom aktual pada skema/migrasi (mis. `mapping_pendapatan_kamar.pendapatan_kamar_coa_id`).
+- Jangan menutupi potensi salah tulis kolom menggunakan `Schema::hasColumn()`; biarkan gagal cepat (*fail-fast*) saat pengujian.
+- Tambahkan test kasus penghapusan COA di `tests/Feature/CoaDeletionIntegrityTest.php` dan perbarui daftar tabel di [`dokumentasi/bukubesar-coa.md`](../bukubesar-coa.md).
+
 ## Catatan Penting
 
 - Sinkronisasi bersifat **idempoten** karena selalu menghapus mutasi lama untuk sumber yang sama
