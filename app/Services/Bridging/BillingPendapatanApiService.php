@@ -19,26 +19,22 @@ class BillingPendapatanApiService
 
     public function getDokterOptions(): Collection
     {
-        return collect($this->billingApiClient->getDokter())
-            ->filter(fn (mixed $row) => is_array($row) && filled($row['id'] ?? null))
-            ->map(fn (array $row) => [
-                'id' => (string) $row['id'],
-                'nama' => (string) ($row['nama'] ?? ''),
-            ])
-            ->sortBy('nama', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values();
+        return $this->normalizeReferensiOptions($this->billingApiClient->getDokter());
     }
 
     public function getPoliOptions(): Collection
     {
-        return collect($this->billingApiClient->getPoli())
-            ->filter(fn (mixed $row) => is_array($row) && filled($row['id'] ?? null))
-            ->map(fn (array $row) => [
-                'id' => (string) $row['id'],
-                'nama' => (string) ($row['nama'] ?? ''),
-            ])
-            ->sortBy('nama', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values();
+        return $this->normalizeReferensiOptions($this->billingApiClient->getPoli());
+    }
+
+    public function getKategoriJasaOptions(): Collection
+    {
+        return $this->normalizeReferensiOptions($this->billingApiClient->getKategoriJasa());
+    }
+
+    public function getJenisPendapatanOptions(): Collection
+    {
+        return $this->normalizeReferensiOptions($this->billingApiClient->getJenisPendapatan());
     }
 
     /** @deprecated Use getPoliOptions(). */
@@ -85,6 +81,75 @@ class BillingPendapatanApiService
                 ];
             })
             ->values();
+    }
+
+    public function getTagihanKunjungan(string $kunjunganId): array
+    {
+        $payload = $this->billingApiClient->getTagihan($kunjunganId);
+        $kunjunganRaw = is_array($payload['kunjungan'] ?? null) ? $payload['kunjungan'] : [];
+        $tagihanRaw = is_array($payload['tagihan'] ?? null) ? $payload['tagihan'] : [];
+
+        $tagihan = collect($tagihanRaw)
+            ->filter(fn (mixed $row): bool => is_array($row))
+            ->map(function (array $row): array {
+                $items = collect(is_array($row['item'] ?? null) ? $row['item'] : [])
+                    ->filter(fn (mixed $item): bool => is_array($item))
+                    ->map(fn (array $item): array => [
+                        'nama' => trim((string) ($item['nama'] ?? '')),
+                        'qty' => is_numeric($item['qty'] ?? null) ? (float) $item['qty'] : null,
+                        'harga' => is_numeric($item['harga'] ?? null) ? (float) $item['harga'] : null,
+                        'jumlah' => is_numeric($item['jumlah'] ?? null) ? (float) $item['jumlah'] : null,
+                        'dokterId' => $this->trimOrNull($item['dokterId'] ?? null),
+                        'dokterNama' => $this->trimOrNull($item['dokterNama'] ?? null),
+                        'kelompokTagihanId' => $this->trimOrNull($item['kelompokTagihanId'] ?? null),
+                        'kelompokTagihanNama' => $this->trimOrNull($item['kelompokTagihanNama'] ?? null),
+                        'akunNomor' => $this->trimOrNull($item['akunNomor'] ?? null),
+                        'akunNama' => $this->trimOrNull($item['akunNama'] ?? null),
+                    ])
+                    ->values()
+                    ->all();
+
+                $jumlah = is_numeric($row['jumlah'] ?? null)
+                    ? (float) $row['jumlah']
+                    : round((float) collect($items)->sum('jumlah'), 2);
+
+                return [
+                    'nomor' => trim((string) ($row['nomor'] ?? '')),
+                    'jenisTransaksiId' => $this->trimOrNull($row['jenisTransaksiId'] ?? null),
+                    'jenisTransaksiNama' => $this->trimOrNull($row['jenisTransaksiNama'] ?? null),
+                    'unitId' => $this->trimOrNull($row['unitId'] ?? null),
+                    'unitNama' => $this->trimOrNull($row['unitNama'] ?? null),
+                    'penutupan' => $this->trimOrNull($row['penutupan'] ?? null),
+                    'createdAt' => $this->trimOrNull($row['createdAt'] ?? null),
+                    'jenisTagihan' => $this->trimOrNull($row['jenisTagihan'] ?? null),
+                    'jumlah' => $jumlah,
+                    'item' => $items,
+                ];
+            })
+            ->values()
+            ->all();
+
+        $totalTagihan = is_numeric($kunjunganRaw['total'] ?? null)
+            ? (float) $kunjunganRaw['total']
+            : round((float) collect($tagihan)->sum('jumlah'), 2);
+
+        $penjaminNama = $this->trimOrNull($kunjunganRaw['penjaminNama'] ?? null);
+
+        return [
+            'kunjungan' => [
+                'kunjunganId' => trim((string) ($kunjunganRaw['kunjunganId'] ?? $kunjunganId)),
+                'nomorReg' => $this->trimOrNull($kunjunganRaw['nomorReg'] ?? null),
+                'tanggal' => $this->tanggalTanpaJam($kunjunganRaw['tanggal'] ?? ''),
+                'rm' => $this->trimOrNull($kunjunganRaw['rm'] ?? null),
+                'nama' => $this->trimOrNull($kunjunganRaw['nama'] ?? null),
+                'penjaminId' => $this->trimOrNull($kunjunganRaw['penjaminId'] ?? null),
+                'penjaminNama' => $penjaminNama !== null ? $this->normalisasiNamaPenjamin($penjaminNama) : null,
+                'unitId' => $this->trimOrNull($kunjunganRaw['unitId'] ?? null),
+                'unitNama' => $this->trimOrNull($kunjunganRaw['unitNama'] ?? null),
+                'total' => $totalTagihan,
+            ],
+            'tagihan' => $tagihan,
+        ];
     }
 
     public function getKandidat(
@@ -206,6 +271,23 @@ class BillingPendapatanApiService
             'penjamin' => trim((string) ($row['penjaminNama'] ?? '')),
             'no_sep' => trim((string) ($row[$isIgd ? 'noSEP' : 'noSep'] ?? '')),
         ];
+    }
+
+    private function normalizeReferensiOptions(array $rows): Collection
+    {
+        return collect($rows)
+            ->filter(fn (mixed $row) => is_array($row) && filled($row['id'] ?? null))
+            ->map(fn (array $row) => [
+                'id' => (string) $row['id'],
+                'nama' => trim((string) ($row['nama'] ?? '')),
+            ])
+            ->sortBy('nama', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
+    private function trimOrNull(mixed $value): ?string
+    {
+        return filled($value) ? trim((string) $value) : null;
     }
 
     private function tanggalTanpaJam(mixed $tanggal): string

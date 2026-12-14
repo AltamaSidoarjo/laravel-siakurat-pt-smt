@@ -148,6 +148,7 @@ class BillingApiClientTest extends TestCase
             fn () => $client->getIgd('2026-08-01', '2026-09-01'),
             fn () => $client->getRawatInap('2026-08-18', '2026-08-18'),
             fn () => $client->getAkun('registration-1'),
+            fn () => $client->getTagihan('   '),
         ] as $callback) {
             try {
                 $callback();
@@ -191,6 +192,71 @@ class BillingApiClientTest extends TestCase
             $this->assertSame('Billing API sedang tidak tersedia. Silakan coba kembali.', $exception->getMessage());
             $this->assertStringNotContainsString('private response body', $exception->getMessage());
         }
+    }
+
+    public function test_kategori_jasa_and_jenis_pendapatan_reference_endpoints(): void
+    {
+        Http::fake([
+            'https://billing.test/api/auth/login' => Http::response($this->loginPayload()),
+            'https://billing.test/referensi/kategori-jasa' => Http::response($this->dataPayload([
+                ['id' => '7bf790c4-148f-46ce-b4e6-e227307fbd16', 'nama' => 'APD'],
+            ])),
+            'https://billing.test/referensi/jenis-pendapatan' => Http::response($this->dataPayload([
+                ['id' => 'ADM', 'nama' => 'Administrasi'],
+            ])),
+        ]);
+
+        $client = app(BillingApiClient::class);
+
+        $this->assertSame([['id' => '7bf790c4-148f-46ce-b4e6-e227307fbd16', 'nama' => 'APD']], $client->getKategoriJasa());
+        $this->assertSame([['id' => 'ADM', 'nama' => 'Administrasi']], $client->getJenisPendapatan());
+    }
+
+    public function test_tagihan_endpoint_returns_kunjungan_and_tagihan_payload(): void
+    {
+        Http::fake([
+            'https://billing.test/api/auth/login' => Http::response($this->loginPayload()),
+            'https://billing.test/kunjungan/tagihan/kunjungan-1' => Http::response([
+                'code' => 200,
+                'message' => 'OK',
+                'kunjungan' => [
+                    'kunjunganId' => 'kunjungan-1',
+                    'nomorReg' => '2608249JY0Z1',
+                    'total' => 40000,
+                ],
+                'tagihan' => [
+                    [
+                        'nomor' => '466938471076238',
+                        'jumlah' => 40000,
+                        'item' => [
+                            ['nama' => 'Karcis IGD', 'qty' => 1, 'harga' => 15000, 'jumlah' => 15000],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $result = app(BillingApiClient::class)->getTagihan('kunjungan-1');
+
+        $this->assertSame('kunjungan-1', $result['kunjungan']['kunjunganId']);
+        $this->assertSame('466938471076238', $result['tagihan'][0]['nomor']);
+    }
+
+    public function test_tagihan_endpoint_rejects_malformed_payload(): void
+    {
+        Http::fake([
+            'https://billing.test/api/auth/login' => Http::response($this->loginPayload()),
+            'https://billing.test/kunjungan/tagihan/kunjungan-1' => Http::response([
+                'code' => 200,
+                'message' => 'OK',
+                'data' => [],
+            ]),
+        ]);
+
+        $this->expectException(BillingApiException::class);
+        $this->expectExceptionMessage('Respons tagihan Billing API tidak sesuai format yang diharapkan.');
+
+        app(BillingApiClient::class)->getTagihan('kunjungan-1');
     }
 
     private function loginPayload(string $accessToken = 'access-token'): array

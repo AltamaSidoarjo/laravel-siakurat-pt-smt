@@ -31,6 +31,37 @@ class BillingApiClient
         return $this->getData('/referensi/penjamin');
     }
 
+    public function getKategoriJasa(): array
+    {
+        return $this->getData('/referensi/kategori-jasa');
+    }
+
+    public function getJenisPendapatan(): array
+    {
+        return $this->getData('/referensi/jenis-pendapatan');
+    }
+
+    public function getTagihan(string $kunjunganId): array
+    {
+        $normalizedId = trim($kunjunganId);
+
+        if ($normalizedId === '') {
+            throw new BillingApiException('ID kunjungan tidak boleh kosong.');
+        }
+
+        $response = $this->authenticatedGet('/kunjungan/tagihan/'.rawurlencode($normalizedId));
+        $payload = $this->validatedBasePayload($response);
+
+        if (! is_array($payload['kunjungan'] ?? null) || ! is_array($payload['tagihan'] ?? null)) {
+            throw new BillingApiException('Respons tagihan Billing API tidak sesuai format yang diharapkan.');
+        }
+
+        return [
+            'kunjungan' => $payload['kunjungan'],
+            'tagihan' => $payload['tagihan'],
+        ];
+    }
+
     /** @deprecated Use getPoli(). */
     public function getSpesialis(): array
     {
@@ -85,7 +116,7 @@ class BillingApiClient
         return $this->validatedPayload($response)['data'];
     }
 
-    private function validatedPayload(Response $response, bool $paginated = false): array
+    private function validatedBasePayload(Response $response): array
     {
         if ($response->status() === 429) {
             $retryAfter = $response->header('Retry-After');
@@ -103,9 +134,19 @@ class BillingApiClient
             throw new BillingApiException($message ?: 'Billing API sedang tidak tersedia. Silakan coba kembali.');
         }
 
-        if (! is_array($payload)
-            || ($payload['code'] ?? null) !== 200
-            || ! is_array($payload['data'] ?? null)) {
+        if (! is_array($payload) || ($payload['code'] ?? null) !== 200) {
+            throw new BillingApiException($message ?: 'Respons Billing API tidak sesuai format yang diharapkan.');
+        }
+
+        return $payload;
+    }
+
+    private function validatedPayload(Response $response, bool $paginated = false): array
+    {
+        $payload = $this->validatedBasePayload($response);
+
+        if (! is_array($payload['data'] ?? null)) {
+            $message = is_string($payload['message'] ?? null) ? $payload['message'] : null;
             throw new BillingApiException($message ?: 'Respons Billing API tidak sesuai format yang diharapkan.');
         }
 

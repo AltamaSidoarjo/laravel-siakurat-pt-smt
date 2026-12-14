@@ -33,11 +33,30 @@ class BillingPendapatanDetailService
 
     private function getApiDetail(string $externalId): array
     {
-        $rows = $this->billingPendapatanApiService->getRincianAkun($externalId);
+        $tagihanData = $this->billingPendapatanApiService->getTagihanKunjungan($externalId);
+        $kunjungan = $tagihanData['kunjungan'];
+        $tagihan = $tagihanData['tagihan'];
+
+        $rows = collect($tagihan)
+            ->flatMap(function (array $billing): array {
+                $nomorTagihan = $billing['nomor'] ?? '';
+                $unitNama = $billing['unitNama'] ?? null;
+
+                return collect($billing['item'] ?? [])
+                    ->map(fn (array $item): array => [
+                        'nomorTagihan' => $nomorTagihan,
+                        'unitNama' => $unitNama,
+                        ...$item,
+                    ])
+                    ->all();
+            })
+            ->values();
 
         return [
+            'kunjungan' => $kunjungan,
+            'tagihan' => $tagihan,
             'data' => $rows->all(),
-            'grandTotal' => (float) $rows->sum('subtotal'),
+            'grandTotal' => (float) ($kunjungan['total'] ?? collect($tagihan)->sum('jumlah')),
             'akunPiutang' => null,
             'source' => 'api',
         ];

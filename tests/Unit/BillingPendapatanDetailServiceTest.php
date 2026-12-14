@@ -29,24 +29,61 @@ class BillingPendapatanDetailServiceTest extends TestCase
 
     public function test_external_id_loads_detail_from_api(): void
     {
-        $rows = collect([[
-            'akun' => '410.01',
-            'job' => 'JOB-1',
-            'biaya' => 100000.0,
-            'jumlah' => 2.0,
-            'subtotal' => 200000.0,
-        ]]);
+        $payload = [
+            'kunjungan' => [
+                'kunjunganId' => 'api-1',
+                'nomorReg' => '2608249JY0Z1',
+                'tanggal' => '2026-08-24',
+                'rm' => '0143186',
+                'nama' => 'IZWAR QUSHAYYI, AN',
+                'penjaminId' => 'umum',
+                'penjaminNama' => 'Umum',
+                'unitId' => 'unit-1',
+                'unitNama' => 'IGD',
+                'total' => 40000.0,
+            ],
+            'tagihan' => [
+                [
+                    'nomor' => '466938471076238',
+                    'jenisTransaksiId' => 'PJL',
+                    'jenisTransaksiNama' => 'Penjualan',
+                    'unitId' => 'unit-1',
+                    'unitNama' => 'IGD',
+                    'penutupan' => 'SUDAH PENUTUPAN KASIR',
+                    'createdAt' => '2026/08/24 02:38:58',
+                    'jenisTagihan' => 'PASIEN',
+                    'jumlah' => 40000.0,
+                    'item' => [
+                        [
+                            'nama' => 'Karcis IGD',
+                            'qty' => 1.0,
+                            'harga' => 15000.0,
+                            'jumlah' => 15000.0,
+                            'dokterId' => 'dok-1',
+                            'dokterNama' => 'dr. Dila Prasetya Belinda',
+                            'kelompokTagihanId' => '0102',
+                            'kelompokTagihanNama' => 'Karcis',
+                            'akunNomor' => '320203',
+                            'akunNama' => 'Pendapatan lain-lain',
+                        ],
+                    ],
+                ],
+            ],
+        ];
 
-        $this->apiService->shouldReceive('getRincianAkun')
+        $this->apiService->shouldReceive('getTagihanKunjungan')
             ->once()
             ->with('api-1')
-            ->andReturn($rows);
+            ->andReturn($payload);
 
         $result = $this->service->getDetail('api-1', null);
 
         $this->assertSame('api', $result['source']);
-        $this->assertSame(200000.0, $result['grandTotal']);
-        $this->assertSame($rows->all(), $result['data']);
+        $this->assertSame(40000.0, $result['grandTotal']);
+        $this->assertSame($payload['kunjungan'], $result['kunjungan']);
+        $this->assertSame($payload['tagihan'], $result['tagihan']);
+        $this->assertSame('Karcis IGD', $result['data'][0]['nama']);
+        $this->assertSame('466938471076238', $result['data'][0]['nomorTagihan']);
     }
 
     public function test_imported_invoice_uses_local_details_without_calling_api(): void
@@ -68,7 +105,7 @@ class BillingPendapatanDetailServiceTest extends TestCase
             'subtotal' => 150000,
         ]);
 
-        $this->apiService->shouldNotReceive('getRincianAkun');
+        $this->apiService->shouldNotReceive('getTagihanKunjungan');
 
         $result = $this->service->getDetail(null, (int) $import->id);
 
@@ -84,7 +121,7 @@ class BillingPendapatanDetailServiceTest extends TestCase
     public function test_imported_journal_is_unavailable_without_calling_api(): void
     {
         $import = $this->createImport('BILL-JOURNAL', 'Jurnal Umum');
-        $this->apiService->shouldNotReceive('getRincianAkun');
+        $this->apiService->shouldNotReceive('getTagihanKunjungan');
 
         $this->expectException(DomainException::class);
         $this->expectExceptionMessage('Rincian billing tidak tersedia untuk data Jurnal Umum lama.');

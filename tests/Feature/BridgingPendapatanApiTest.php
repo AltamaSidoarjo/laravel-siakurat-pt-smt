@@ -233,8 +233,55 @@ class BridgingPendapatanApiTest extends TestCase
             ->assertJsonPath('data.0.no_rawat', 'IGD-BPJS');
     }
 
-    public function test_billing_account_detail_endpoint_returns_controlled_unsupported_error(): void
+    public function test_billing_account_detail_endpoint_loads_tagihan_from_api(): void
     {
+        Http::fake([
+            'https://billing.test/api/auth/login' => Http::response($this->tokenPayload()),
+            'https://billing.test/kunjungan/tagihan/1761891' => Http::response([
+                'code' => 200,
+                'message' => 'OK',
+                'kunjungan' => [
+                    'kunjunganId' => '1761891',
+                    'nomorReg' => '2608249JY0Z1',
+                    'tanggal' => '2026-08-24',
+                    'rm' => '0143186',
+                    'nama' => 'IZWAR QUSHAYYI, AN',
+                    'penjaminId' => 'umum',
+                    'penjaminNama' => 'Umum',
+                    'unitId' => 'unit-1',
+                    'unitNama' => 'IGD',
+                    'total' => 40000,
+                ],
+                'tagihan' => [
+                    [
+                        'nomor' => '466938471076238',
+                        'jenisTransaksiId' => 'PJL',
+                        'jenisTransaksiNama' => 'Penjualan',
+                        'unitId' => 'unit-1',
+                        'unitNama' => 'IGD',
+                        'penutupan' => 'SUDAH PENUTUPAN KASIR',
+                        'createdAt' => '2026/08/24 02:38:58',
+                        'jenisTagihan' => 'PASIEN',
+                        'jumlah' => 40000,
+                        'item' => [
+                            [
+                                'nama' => 'Karcis IGD',
+                                'qty' => 1,
+                                'harga' => 15000,
+                                'jumlah' => 15000,
+                                'dokterId' => 'dok-1',
+                                'dokterNama' => 'dr. Dila Prasetya Belinda',
+                                'kelompokTagihanId' => '0102',
+                                'kelompokTagihanNama' => 'Karcis',
+                                'akunNomor' => '320203',
+                                'akunNama' => 'Pendapatan lain-lain',
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
         $response = $this
             ->actingAs($this->makeUser())
             ->getJson(route('bridging.pendapatan.load-billing-account-detail', [
@@ -242,10 +289,14 @@ class BridgingPendapatanApiTest extends TestCase
             ]));
 
         $response
-            ->assertStatus(502)
-            ->assertJsonPath('message', 'Rincian akun belum tersedia pada Billing API baru.');
-
-        Http::assertNothingSent();
+            ->assertOk()
+            ->assertJsonPath('source', 'api')
+            ->assertJsonPath('grandTotal', 40000)
+            ->assertJsonPath('kunjungan.kunjunganId', '1761891')
+            ->assertJsonPath('kunjungan.nomorReg', '2608249JY0Z1')
+            ->assertJsonPath('tagihan.0.nomor', '466938471076238')
+            ->assertJsonPath('tagihan.0.item.0.nama', 'Karcis IGD')
+            ->assertJsonPath('tagihan.0.item.0.akunNomor', '320203');
     }
 
     public function test_billing_account_detail_requires_exactly_one_identifier(): void
@@ -270,15 +321,23 @@ class BridgingPendapatanApiTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_billing_account_detail_api_source_is_unavailable(): void
+    public function test_billing_account_detail_api_source_returns_controlled_error_when_upstream_fails(): void
     {
+        Http::fake([
+            'https://billing.test/api/auth/login' => Http::response($this->tokenPayload()),
+            'https://billing.test/kunjungan/tagihan/billing-empty' => Http::response([
+                'code' => 500,
+                'message' => 'Tagihan tidak tersedia',
+            ], 500),
+        ]);
+
         $this
             ->actingAs($this->makeUser())
             ->getJson(route('bridging.pendapatan.load-billing-account-detail', [
                 'externalId' => 'billing-empty',
             ]))
             ->assertStatus(502)
-            ->assertJsonPath('message', 'Rincian akun belum tersedia pada Billing API baru.');
+            ->assertJsonPath('message', 'Tagihan tidak tersedia');
     }
 
     public function test_billing_account_detail_accepts_import_context(): void
