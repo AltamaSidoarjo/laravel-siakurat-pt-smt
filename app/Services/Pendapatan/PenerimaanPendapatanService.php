@@ -23,16 +23,260 @@ class PenerimaanPendapatanService
     ) {
     }
 
-    public function getIndexQuery(?string $startDate = null, ?string $endDate = null): Builder
-    {
+    /**
+     * @param  list<int>  $pelangganIds
+     * @param  list<int>  $akunBankIds
+     */
+    public function getIndexQuery(
+        ?string $startDate = null,
+        ?string $endDate = null,
+        array $pelangganIds = [],
+        array $akunBankIds = [],
+        ?string $search = null,
+    ): Builder {
+        $trimmedSearch = trim((string) $search);
+
         return PenerimaanPenjualan::query()
             ->with([
                 'pelanggan:id,kode_pelanggan,nama_pelanggan',
                 'akunBank:id,kode,nama',
             ])
-            ->when($startDate !== null && $endDate !== null, fn (Builder $query) => $query->whereBetween('tanggal', [$startDate, $endDate]))
+            ->when(
+                $startDate !== null && $endDate !== null,
+                fn (Builder $query) => $query->whereBetween('tanggal', [$startDate, $endDate]),
+            )
+            ->when(
+                $pelangganIds !== [],
+                fn (Builder $query) => $query->whereIn('pelanggan_id', $pelangganIds),
+            )
+            ->when(
+                $akunBankIds !== [],
+                fn (Builder $query) => $query->whereIn('akun_bank_id', $akunBankIds),
+            )
+            ->when($trimmedSearch !== '', function (Builder $query) use ($trimmedSearch) {
+                $likeSearch = '%'.$trimmedSearch.'%';
+
+                $query->where(function (Builder $searchQuery) use ($likeSearch) {
+                    $searchQuery
+                        ->where('nomer', 'like', $likeSearch)
+                        ->orWhere('keterangan', 'like', $likeSearch)
+                        ->orWhereHas('rincian.fakturPenjualan', function (Builder $fakturQuery) use ($likeSearch) {
+                            $this->applyFakturSearchFilter($fakturQuery, $likeSearch);
+                        });
+                });
+            })
             ->orderByDesc('tanggal')
             ->orderByDesc('id');
+    }
+
+    public function getFilterPelangganOptions(): Collection
+    {
+        return Pelanggan::query()
+            ->orderBy('kode_pelanggan')
+            ->orderBy('nama_pelanggan')
+            ->get(['id', 'kode_pelanggan', 'nama_pelanggan']);
+    }
+
+    public function getFilterAkunBankOptions(): Collection
+    {
+        $usedBankIds = PenerimaanPenjualan::query()
+            ->whereNotNull('akun_bank_id')
+            ->select('akun_bank_id')
+            ->distinct();
+
+        return Coa::query()
+            ->where(function (Builder $query) use ($usedBankIds) {
+                $query
+                    ->whereIn('id', $usedBankIds)
+                    ->orWhere(fn (Builder $sub) => $sub->activeLeaf());
+            })
+            ->orderBy('kode')
+            ->get(['id', 'kode', 'nama']);
+    }
+
+    /**
+     * Ambil daftar header penerimaan untuk halaman Rekap dan daftar ID
+     * yang rinciannya cocok dengan kata kunci pencarian agar otomatis terbuka.
+     *
+     * @param  list<int>  $pelangganIds
+     * @param  list<int>  $akunBankIds
+     * @return array{items: Collection<int, PenerimaanPenjualan>, autoExpandIds: list<int>}
+     */
+    public function getRekapRows(
+        string $startDate,
+        string $endDate,
+        array $pelangganIds = [],
+        array $akunBankIds = [],
+        string $search = '',
+    ): array {
+        $trimmedSearch = trim($search);
+
+        $query = $this->getIndexQuery(
+            startDate: $startDate,
+            endDate: $endDate,
+            pelangganIds: $pelangganIds,
+            akunBankIds: $akunBankIds,
+            search: $trimmedSearch,
+        )->withCount('rincian');
+
+        if ($trimmedSearch !== '') {
+            $likeSearch = '%'.$trimmedSearch.'%';
+            $query->withCount([
+                'rincian as matched_rincian_count' => function (Builder $rincianQuery) use ($likeSearch) {
+                    $rincianQuery->whereHas('fakturPenjualan', function (Builder $fakturQuery) use ($likeSearch) {
+                        $this->applyFakturSearchFilter($fakturQuery, $likeSearch);
+                    });
+                },
+            ]);
+        }
+
+        $items = $query->get();
+        $autoExpandIds = $trimmedSearch !== ''
+            ? $items
+                ->filter(fn (PenerimaanPenjualan $item) => (int) ($item->matched_rincian_count ?? 0) > 0)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all()
+            : [];
+
+        return [
+            'items' => $items,
+            'autoExpandIds' => $autoExpandIds,
+        ];
+    }
+
+    /**
+     * Ambil payload rincian faktur (urut tanggal_faktur ASC, nomor_faktur ASC) untuk 1 penerimaan.
+     *
+     * @return array{
+     *     penerimaan_id: int,
+     *     items: list<array<string, mixed>>,
+     *     subtotal_rincian: float,
+     *     has_selisih_tarif: bool,
+     *     selisih_tarif: float,
+     *     selisih_tarif_display: string,
+     *     akun_selisih_tarif_display: string,
+     *     total: float,
+     *     total_display: string
+     * }
+     */
+    public function getRekapRincianPayload(PenerimaanPenjualan $penerimaanPenjualan, bool $canViewInvoice = false): array
+    {
+        $penerimaanPenjualan->loadMissing('akunSelisihTarif:id,kode,nama');
+
+        $rincianRows = $penerimaanPenjualan->rincian()
+            ->with('fakturPenjualan:id,nomor_faktur,tanggal_faktur,nomer_rekam_medis,nama_pasien')
+            ->leftJoin('faktur_penjualan', 'faktur_penjualan.id', '=', 'penerimaan_penjualan_rinci.faktur_penjualan_id')
+            ->orderBy('faktur_penjualan.tanggal_faktur')
+            ->orderBy('faktur_penjualan.nomor_faktur')
+            ->orderBy('penerimaan_penjualan_rinci.id')
+            ->select('penerimaan_penjualan_rinci.*')
+            ->get();
+
+        return $this->formatRekapRincianPayload($penerimaanPenjualan, $rincianRows, $canViewInvoice);
+    }
+
+    /**
+     * Ambil payload rincian secara bulk (untuk tombol Expand All atau auto-expand pencarian).
+     *
+     * @param  list<int>  $pelangganIds
+     * @param  list<int>  $akunBankIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function getRekapRincianBulkPayload(
+        string $startDate,
+        string $endDate,
+        array $pelangganIds = [],
+        array $akunBankIds = [],
+        string $search = '',
+        bool $canViewInvoice = false,
+    ): array {
+        $penerimaans = $this->getIndexQuery(
+            startDate: $startDate,
+            endDate: $endDate,
+            pelangganIds: $pelangganIds,
+            akunBankIds: $akunBankIds,
+            search: $search,
+        )
+            ->with([
+                'akunSelisihTarif:id,kode,nama',
+                'rincian' => function ($rincianQuery) {
+                    $rincianQuery
+                        ->with('fakturPenjualan:id,nomor_faktur,tanggal_faktur,nomer_rekam_medis,nama_pasien')
+                        ->leftJoin('faktur_penjualan', 'faktur_penjualan.id', '=', 'penerimaan_penjualan_rinci.faktur_penjualan_id')
+                        ->orderBy('faktur_penjualan.tanggal_faktur')
+                        ->orderBy('faktur_penjualan.nomor_faktur')
+                        ->orderBy('penerimaan_penjualan_rinci.id')
+                        ->select('penerimaan_penjualan_rinci.*');
+                },
+            ])
+            ->get();
+
+        $result = [];
+
+        foreach ($penerimaans as $penerimaan) {
+            $result[(int) $penerimaan->id] = $this->formatRekapRincianPayload(
+                $penerimaan,
+                $penerimaan->rincian,
+                $canViewInvoice,
+            );
+        }
+
+        return $result;
+    }
+
+    private function formatRekapRincianPayload(
+        PenerimaanPenjualan $penerimaan,
+        SupportCollection $rincianRows,
+        bool $canViewInvoice,
+    ): array {
+        $items = $rincianRows->map(function ($row) use ($canViewInvoice) {
+            $faktur = $row->fakturPenjualan;
+            $nominalBayar = (float) $row->nominal_bayar;
+
+            return [
+                'faktur_id' => $faktur ? (int) $faktur->id : null,
+                'nomor_faktur' => (string) ($faktur?->nomor_faktur ?? '-'),
+                'tanggal_faktur' => optional($faktur?->tanggal_faktur)->format('Y-m-d') ?? '-',
+                'nomer_rekam_medis' => (string) ($faktur?->nomer_rekam_medis ?? ''),
+                'nama_pasien' => (string) ($faktur?->nama_pasien ?? ''),
+                'nominal_bayar' => $nominalBayar,
+                'nominal_bayar_display' => number_format($nominalBayar, 2, ',', '.'),
+                'faktur_link' => ($canViewInvoice && $faktur) ? route('pendapatan.invoice.read', $faktur) : null,
+            ];
+        })->values()->all();
+
+        $subtotalRincian = (float) $rincianRows->sum(fn ($row) => (float) $row->nominal_bayar);
+        $selisihTarif = (float) ($penerimaan->selisih_tarif ?? 0);
+        $hasSelisihTarif = abs($selisihTarif) >= 0.005;
+        $total = $subtotalRincian + $selisihTarif;
+        $akunSelisihTarif = $penerimaan->akunSelisihTarif;
+        $akunSelisihTarifDisplay = $akunSelisihTarif
+            ? trim(($akunSelisihTarif->kode ?? '').' - '.($akunSelisihTarif->nama ?? ''))
+            : '';
+
+        return [
+            'penerimaan_id' => (int) $penerimaan->id,
+            'items' => $items,
+            'subtotal_rincian' => $subtotalRincian,
+            'has_selisih_tarif' => $hasSelisihTarif,
+            'selisih_tarif' => $selisihTarif,
+            'selisih_tarif_display' => number_format($selisihTarif, 2, ',', '.'),
+            'akun_selisih_tarif_display' => $akunSelisihTarifDisplay,
+            'total' => $total,
+            'total_display' => number_format($total, 2, ',', '.'),
+        ];
+    }
+
+    private function applyFakturSearchFilter(Builder $fakturQuery, string $likeSearch): void
+    {
+        $fakturQuery->where(function (Builder $query) use ($likeSearch) {
+            $query
+                ->where('nomor_faktur', 'like', $likeSearch)
+                ->orWhere('nomer_rekam_medis', 'like', $likeSearch)
+                ->orWhere('nama_pasien', 'like', $likeSearch);
+        });
     }
 
     public function getCoaOptions(): Collection

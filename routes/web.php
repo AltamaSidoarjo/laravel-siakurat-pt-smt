@@ -210,6 +210,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/penerimaan', [PenerimaanPendapatanController::class, 'index'])->name('penerimaan.index');
             Route::get('/penerimaan/load-data', [PenerimaanPendapatanController::class, 'loadData'])->name('penerimaan.load-data');
             Route::get('/penerimaan/export-csv', [PenerimaanPendapatanController::class, 'exportCsv'])->name('penerimaan.export-csv');
+            Route::get('/penerimaan/rekap', [PenerimaanPendapatanController::class, 'rekap'])->name('penerimaan.rekap');
+            Route::get('/penerimaan/rekap/export-excel', [PenerimaanPendapatanController::class, 'exportRekapExcel'])->name('penerimaan.rekap.export-excel');
+            Route::get('/penerimaan/rekap/rincian-bulk', [PenerimaanPendapatanController::class, 'rekapRincianBulk'])->name('penerimaan.rekap.rincian-bulk');
+            Route::get('/penerimaan/rekap/{penerimaanPenjualan}/rincian', [PenerimaanPendapatanController::class, 'rekapRincian'])->name('penerimaan.rekap.rincian');
             Route::get('/penerimaan/{penerimaanPenjualan}/print', [PenerimaanPendapatanController::class, 'print'])->name('penerimaan.print');
             Route::get('/penerimaan/api/invoice-by-pelanggan', [PenerimaanPendapatanController::class, 'apiGetInvByPelanggan'])->name('penerimaan.api.invoice-by-pelanggan');
         });

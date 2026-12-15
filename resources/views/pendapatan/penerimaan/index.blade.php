@@ -2,6 +2,24 @@
 
 @section('title', 'Penerimaan Pendapatan')
 
+@php
+    $rekapRouteParams = array_filter([
+        'startDate' => $startDate,
+        'endDate' => $endDate,
+        'pelangganIds' => $pelangganIds,
+        'akunBankIds' => $akunBankIds,
+    ], fn ($value) => $value !== [] && $value !== null && $value !== '');
+
+    $exportAdditionalHiddenFields = array_merge(
+        collect($pelangganIds)
+            ->map(fn ($id) => ['name' => 'pelangganIds[]', 'value' => $id])
+            ->all(),
+        collect($akunBankIds)
+            ->map(fn ($id) => ['name' => 'akunBankIds[]', 'value' => $id])
+            ->all(),
+    );
+@endphp
+
 @section('content')
     <div class="row mb-3">
         <div class="col">
@@ -24,26 +42,67 @@
                     <div class="d-flex flex-column gap-3">
                         <div class="card border-light shadow-sm">
                             <div class="card-body">
-                                <form method="get" action="">
+                                <form method="get" action="{{ route('pendapatan.penerimaan.index') }}" id="penerimaanFilterForm">
                                     <div class="row g-3">
-                                        <div class="col-md-4">
-                                            <label class="form-label">Dari tanggal</label>
-                                            <input type="date" name="startDate" class="form-control" value="{{ $startDate }}">
+                                        <div class="col-md-3">
+                                            <label class="form-label" for="startDateInput">Dari tanggal</label>
+                                            <input type="date" id="startDateInput" name="startDate" class="form-control" value="{{ $startDate }}">
                                         </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label">Sampai tanggal</label>
-                                            <input type="date" name="endDate" class="form-control" value="{{ $endDate }}">
+                                        <div class="col-md-3">
+                                            <label class="form-label" for="endDateInput">Sampai tanggal</label>
+                                            <input type="date" id="endDateInput" name="endDate" class="form-control" value="{{ $endDate }}">
                                         </div>
-                                        <div class="col-md-4 d-flex align-items-end justify-content-end gap-2 flex-wrap">
-                                            <a href="{{ route('pendapatan.penerimaan.index') }}" class="btn btn-light">Reset</a>
-                                            <button type="submit" class="btn btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
-                                            <button type="button" class="btn btn-outline-success text-nowrap" data-bs-toggle="modal" data-bs-target="#exportCsvModal"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
+                                        <div class="col-md-3">
+                                            <label class="form-label" for="pelangganFilterSelect">Penjamin</label>
+                                            <select
+                                                name="pelangganIds[]"
+                                                id="pelangganFilterSelect"
+                                                class="form-select select2"
+                                                multiple
+                                                data-placeholder="Semua penjamin"
+                                            >
+                                                @foreach ($pelangganOptions as $pelanggan)
+                                                    <option value="{{ $pelanggan->id }}" @selected(in_array((int) $pelanggan->id, $pelangganIds, true))>
+                                                        {{ trim(($pelanggan->kode_pelanggan ?? '').' - '.($pelanggan->nama_pelanggan ?? ''), ' -') }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label" for="akunBankFilterSelect">Akun Bank</label>
+                                            <select
+                                                name="akunBankIds[]"
+                                                id="akunBankFilterSelect"
+                                                class="form-select select2"
+                                                multiple
+                                                data-placeholder="Semua akun bank"
+                                            >
+                                                @foreach ($akunBankOptions as $coa)
+                                                    <option value="{{ $coa->id }}" @selected(in_array((int) $coa->id, $akunBankIds, true))>
+                                                        {{ trim(($coa->kode ?? '').' - '.($coa->nama ?? ''), ' -') }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-12 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <a
+                                                    href="{{ route('pendapatan.penerimaan.rekap', $rekapRouteParams) }}"
+                                                    id="btnRekapPenerimaan"
+                                                    class="btn btn-outline-primary text-nowrap"
+                                                >
+                                                    <i class="bi bi-list-nested me-1"></i>Rekap Penerimaan
+                                                </a>
+                                            </div>
+                                            <div class="d-flex align-items-center justify-content-end gap-2 flex-wrap">
+                                                <a href="{{ route('pendapatan.penerimaan.index') }}" class="btn btn-light">Reset</a>
+                                                <button type="submit" class="btn btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
+                                                <button type="button" class="btn btn-outline-success text-nowrap" data-bs-toggle="modal" data-bs-target="#exportCsvModal"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
+                                                <a href="{{ route('pendapatan.penerimaan.create') }}" class="btn btn-success fw-bold text-nowrap"><i class="bi bi-plus-circle-fill me-1"></i>Tambah</a>
+                                            </div>
                                         </div>
                                     </div>
                                 </form>
-                                <div class="d-flex justify-content-end mt-3">
-                                    <a href="{{ route('pendapatan.penerimaan.create') }}" class="btn btn-success fw-bold"><i class="bi bi-plus-circle-fill"></i> Tambah</a>
-                                </div>
                             </div>
                         </div>
 
@@ -70,12 +129,43 @@
             </div>
         </div>
     </div>
-    @include('partials.export-csv-modal', ['exportRoute' => route('pendapatan.penerimaan.export-csv'), 'exportTitle' => 'Penerimaan Pendapatan', 'startDate' => $startDate, 'endDate' => $endDate])
+    @include('partials.export-csv-modal', [
+        'exportRoute' => route('pendapatan.penerimaan.export-csv'),
+        'exportTitle' => 'Penerimaan Pendapatan',
+        'startDate' => $startDate,
+        'endDate' => $endDate,
+        'additionalHiddenFields' => $exportAdditionalHiddenFields,
+    ])
 @endsection
 
 @push('scripts')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            const rekapBtn = document.getElementById('btnRekapPenerimaan');
+            const filterForm = document.getElementById('penerimaanFilterForm');
+
+            if (rekapBtn && filterForm) {
+                rekapBtn.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    const params = new URLSearchParams();
+                    const startDate = filterForm.querySelector('[name="startDate"]')?.value || '';
+                    const endDate = filterForm.querySelector('[name="endDate"]')?.value || '';
+
+                    if (startDate) params.set('startDate', startDate);
+                    if (endDate) params.set('endDate', endDate);
+
+                    Array.from(filterForm.querySelectorAll('#pelangganFilterSelect option:checked'))
+                        .forEach((opt) => params.append('pelangganIds[]', opt.value));
+
+                    Array.from(filterForm.querySelectorAll('#akunBankFilterSelect option:checked'))
+                        .forEach((opt) => params.append('akunBankIds[]', opt.value));
+
+                    const baseUrl = '{{ route('pendapatan.penerimaan.rekap') }}';
+                    const queryString = params.toString();
+                    window.location.href = queryString ? `${baseUrl}?${queryString}` : baseUrl;
+                });
+            }
+
             if (!(window.jQuery && window.jQuery.fn.DataTable)) {
                 return;
             }
@@ -96,7 +186,12 @@
                 ajax: {
                     url: '{{ route('pendapatan.penerimaan.load-data') }}',
                     type: 'GET',
-                    data: { startDate: '{{ $startDate }}', endDate: '{{ $endDate }}' }
+                    data: function (d) {
+                        d.startDate = '{{ $startDate }}';
+                        d.endDate = '{{ $endDate }}';
+                        d.pelangganIds = @json($pelangganIds);
+                        d.akunBankIds = @json($akunBankIds);
+                    }
                 },
                 columns: [
                     {

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Pendapatan;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\StreamsCsvExport;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Pendapatan\PenerimaanPendapatanFilterRequest;
 use App\Http\Requests\Pendapatan\StorePenerimaanPendapatanRequest;
 use App\Http\Requests\Pendapatan\UpdatePenerimaanPendapatanRequest;
 use App\Models\PenerimaanPenjualan;
+use App\Services\Pendapatan\PenerimaanPendapatanRekapExportService;
 use App\Services\Pendapatan\PenerimaanPendapatanService;
 use App\Services\PreferensiPerusahaanService;
 use Carbon\Carbon;
@@ -15,33 +17,47 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class PenerimaanPendapatanController extends Controller
 {
     use StreamsCsvExport;
+
     public function __construct(
         private readonly PenerimaanPendapatanService $penerimaanPendapatanService,
+        private readonly PenerimaanPendapatanRekapExportService $rekapExportService,
         private readonly PreferensiPerusahaanService $preferensiPerusahaanService,
     ) {
     }
 
-    public function index(Request $request): View
+    public function index(PenerimaanPendapatanFilterRequest $request): View
     {
         [$startDate, $endDate] = $this->resolveDateRange($request);
+        $pelangganIds = $request->pelangganIds();
+        $akunBankIds = $request->akunBankIds();
 
         return view('pendapatan.penerimaan.index', [
             'page' => 'app',
             'startDate' => $startDate,
             'endDate' => $endDate,
+            'pelangganIds' => $pelangganIds,
+            'akunBankIds' => $akunBankIds,
+            'pelangganOptions' => $this->penerimaanPendapatanService->getFilterPelangganOptions(),
+            'akunBankOptions' => $this->penerimaanPendapatanService->getFilterAkunBankOptions(),
         ]);
     }
 
-    public function loadData(Request $request): JsonResponse
+    public function loadData(PenerimaanPendapatanFilterRequest $request): JsonResponse
     {
         [$startDate, $endDate] = $this->resolveDateRange($request);
-        $query = $this->penerimaanPendapatanService->getIndexQuery($startDate, $endDate);
+        $query = $this->penerimaanPendapatanService->getIndexQuery(
+            startDate: $startDate,
+            endDate: $endDate,
+            pelangganIds: $request->pelangganIds(),
+            akunBankIds: $request->akunBankIds(),
+        );
 
         return DataTables::eloquent($query)
             ->editColumn('tanggal', fn (PenerimaanPenjualan $item) => optional($item->tanggal)->format('Y-m-d'))
@@ -52,15 +68,121 @@ class PenerimaanPendapatanController extends Controller
             ->toJson();
     }
 
-    public function exportCsv(Request $request): StreamedResponse
+    public function exportCsv(PenerimaanPendapatanFilterRequest $request): StreamedResponse
     {
-        $data = $request->validate(['startDate' => ['required', 'date_format:Y-m-d'], 'endDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:startDate']]);
-        return $this->streamCsvExport($request, $this->penerimaanPendapatanService->getIndexQuery($data['startDate'], $data['endDate']), 'penerimaan-pendapatan', ['Nomor', 'Tanggal', 'Penjamin', 'Akun Bank', 'Jumlah Pembayaran', 'Keterangan'], fn (PenerimaanPenjualan $item) => [(string) $item->nomer, optional($item->tanggal)->format('Y-m-d'), trim(($item->pelanggan?->kode_pelanggan ?? '').' - '.($item->pelanggan?->nama_pelanggan ?? '')), trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')), $this->csvNumber($item->jumlah_pembayaran), (string) $item->keterangan]);
+        $data = $request->validated();
+
+        return $this->streamCsvExport(
+            $request,
+            $this->penerimaanPendapatanService->getIndexQuery(
+                startDate: $data['startDate'],
+                endDate: $data['endDate'],
+                pelangganIds: $request->pelangganIds(),
+                akunBankIds: $request->akunBankIds(),
+            ),
+            'penerimaan-pendapatan',
+            ['Nomor', 'Tanggal', 'Penjamin', 'Akun Bank', 'Jumlah Pembayaran', 'Keterangan'],
+            fn (PenerimaanPenjualan $item) => [
+                (string) $item->nomer,
+                optional($item->tanggal)->format('Y-m-d'),
+                trim(($item->pelanggan?->kode_pelanggan ?? '').' - '.($item->pelanggan?->nama_pelanggan ?? '')),
+                trim(($item->akunBank?->kode ?? '').' - '.($item->akunBank?->nama ?? '')),
+                $this->csvNumber($item->jumlah_pembayaran),
+                (string) $item->keterangan,
+            ],
+        );
     }
 
-    private function resolveDateRange(Request $request): array
+    public function rekap(PenerimaanPendapatanFilterRequest $request): View
     {
-        return [$request->string('startDate')->toString() ?: now()->startOfMonth()->toDateString(), $request->string('endDate')->toString() ?: now()->toDateString()];
+        [$startDate, $endDate] = $this->resolveDateRange($request);
+        $pelangganIds = $request->pelangganIds();
+        $akunBankIds = $request->akunBankIds();
+        $search = $request->searchKeyword();
+
+        $rekap = $this->penerimaanPendapatanService->getRekapRows(
+            startDate: $startDate,
+            endDate: $endDate,
+            pelangganIds: $pelangganIds,
+            akunBankIds: $akunBankIds,
+            search: $search,
+        );
+
+        $user = auth()->user();
+
+        return view('pendapatan.penerimaan.rekap', [
+            'page' => 'app',
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'pelangganIds' => $pelangganIds,
+            'akunBankIds' => $akunBankIds,
+            'search' => $search,
+            'pelangganOptions' => $this->penerimaanPendapatanService->getFilterPelangganOptions(),
+            'akunBankOptions' => $this->penerimaanPendapatanService->getFilterAkunBankOptions(),
+            'items' => $rekap['items'],
+            'autoExpandIds' => $rekap['autoExpandIds'],
+            'canUpdatePenerimaan' => $user?->hasModuleAccess('pendapatan.penerimaan', 'update') ?? false,
+            'canViewInvoice' => $user?->hasModuleAccess('pendapatan.invoice', 'view') ?? false,
+        ]);
+    }
+
+    public function rekapRincian(PenerimaanPenjualan $penerimaanPenjualan): JsonResponse
+    {
+        $canViewInvoice = auth()->user()?->hasModuleAccess('pendapatan.invoice', 'view') ?? false;
+
+        return response()->json([
+            'data' => $this->penerimaanPendapatanService->getRekapRincianPayload(
+                $penerimaanPenjualan,
+                $canViewInvoice,
+            ),
+        ]);
+    }
+
+    public function rekapRincianBulk(PenerimaanPendapatanFilterRequest $request): JsonResponse
+    {
+        [$startDate, $endDate] = $this->resolveDateRange($request);
+        $canViewInvoice = auth()->user()?->hasModuleAccess('pendapatan.invoice', 'view') ?? false;
+
+        return response()->json([
+            'data' => $this->penerimaanPendapatanService->getRekapRincianBulkPayload(
+                startDate: $startDate,
+                endDate: $endDate,
+                pelangganIds: $request->pelangganIds(),
+                akunBankIds: $request->akunBankIds(),
+                search: $request->searchKeyword(),
+                canViewInvoice: $canViewInvoice,
+            ),
+        ]);
+    }
+
+    public function exportRekapExcel(PenerimaanPendapatanFilterRequest $request): BinaryFileResponse
+    {
+        $data = $request->validated();
+
+        $file = $this->rekapExportService->exportExcel(
+            startDate: $data['startDate'],
+            endDate: $data['endDate'],
+            pelangganIds: $request->pelangganIds(),
+            akunBankIds: $request->akunBankIds(),
+        );
+
+        return response()
+            ->download(
+                $file['output_path'],
+                $file['download_name'],
+                ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            )
+            ->deleteFileAfterSend(true);
+    }
+
+    private function resolveDateRange(PenerimaanPendapatanFilterRequest $request): array
+    {
+        $data = $request->validated();
+
+        return [
+            $data['startDate'] ?? now()->startOfMonth()->toDateString(),
+            $data['endDate'] ?? now()->toDateString(),
+        ];
     }
 
     public function create(): View
