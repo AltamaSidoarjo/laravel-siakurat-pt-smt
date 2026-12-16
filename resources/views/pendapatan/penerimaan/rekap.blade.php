@@ -176,7 +176,7 @@
                                                             aria-label="Tampilkan rincian {{ $item->nomer }}"
                                                             title="Tampilkan / sembunyikan rincian ({{ $item->rincian_count }} faktur)"
                                                         >
-                                                            <i class="bi bi-plus-square-fill"></i>
+                                                            <i class="bi bi-plus-square"></i>
                                                         </button>
                                                     </td>
                                                     <td class="align-middle text-nowrap fw-semibold">
@@ -225,14 +225,14 @@
 @push('styles')
     <style>
         .rekap-accordion-table {
-            border-color: #cbd5e1;
+            border-color: #e2e8f0;
             font-size: 0.875rem;
         }
 
         .rekap-accordion-table th,
         .rekap-accordion-table td {
-            border-color: #cbd5e1;
-            padding: 0.45rem 0.6rem;
+            border-color: #e2e8f0;
+            padding: 0.5rem 0.65rem;
         }
 
         .rekap-col-toggle {
@@ -241,20 +241,29 @@
         }
 
         .rekap-header-row th {
-            background-color: #34a853 !important;
-            color: #ffffff !important;
+            background-color: #f8fafc !important;
+            color: #334155 !important;
             font-weight: 700;
-            border-color: #2c9247 !important;
+            border-bottom: 2px solid #cbd5e1 !important;
         }
 
         .rekap-parent-row td {
-            background-color: #d9ead3 !important;
-            color: #1f2937;
+            background-color: #ffffff !important;
+            color: #0f172a;
             transition: background-color 0.15s ease;
         }
 
         .rekap-parent-row:hover td {
-            background-color: #cbe2c3 !important;
+            background-color: #f8fafc !important;
+        }
+
+        .rekap-parent-row.is-expanded td {
+            background-color: #f0fdf4 !important;
+            font-weight: 600;
+        }
+
+        .rekap-parent-row.is-expanded td:first-child {
+            border-left: 3px solid #10b981 !important;
         }
 
         .rekap-toggle-btn {
@@ -262,40 +271,42 @@
             line-height: 1;
             border: 0;
             background: transparent;
-            color: #1f2937;
-            font-size: 1rem;
+            color: #059669;
+            font-size: 1.05rem;
         }
 
         .rekap-toggle-btn:hover,
         .rekap-toggle-btn:focus {
-            color: #14532d;
+            color: #047857;
             box-shadow: none;
         }
 
         .rekap-doc-link {
-            color: #14532d;
+            color: #047857;
             text-decoration: none;
+            font-weight: 600;
         }
 
         .rekap-doc-link:hover {
             text-decoration: underline;
-            color: #0f3d21;
+            color: #065f46;
         }
 
         .rekap-sub-header-row td {
-            background-color: #e6b84c !important;
-            color: #ffffff !important;
-            font-weight: 700;
-            border-color: #d4a63a !important;
+            background-color: #f1f5f9 !important;
+            color: #475569 !important;
+            font-weight: 600;
+            font-size: 0.8125rem;
+            border-bottom: 1px solid #cbd5e1 !important;
         }
 
         .rekap-detail-row td {
             background-color: #ffffff !important;
-            color: #1f2937;
+            color: #334155;
         }
 
         .rekap-detail-row:nth-of-type(even) td {
-            background-color: #f8fafc !important;
+            background-color: #fafbfd !important;
         }
 
         .rekap-detail-row.rekap-detail-matched td {
@@ -304,20 +315,20 @@
 
         .rekap-selisih-row td {
             background-color: #fffbeb !important;
-            color: #78350f;
+            color: #92400e;
             font-style: italic;
         }
 
         .rekap-total-row td {
-            background-color: #e6b84c !important;
-            color: #1f2937 !important;
+            background-color: #ecfdf5 !important;
+            color: #065f46 !important;
             font-weight: 700;
-            border-color: #d4a63a !important;
+            border-top: 1px solid #a7f3d0 !important;
         }
 
         .rekap-child-gutter {
-            background-color: #f1f5f9 !important;
-            border-left: 3px solid #34a853 !important;
+            background-color: #f8fafc !important;
+            border-left: 3px solid #cbd5e1 !important;
         }
 
         .rekap-search-mark {
@@ -420,6 +431,11 @@
             }
 
             function setToggleState(id, expanded, loading = false) {
+                const parentRow = getParentRow(id);
+                if (parentRow) {
+                    parentRow.classList.toggle('is-expanded', expanded);
+                }
+
                 const btn = table.querySelector(`.rekap-toggle-btn[data-id="${id}"]`);
                 if (!btn) {
                     return;
@@ -428,9 +444,9 @@
                 if (loading) {
                     btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
                 } else if (expanded) {
-                    btn.innerHTML = '<i class="bi bi-dash-square-fill"></i>';
+                    btn.innerHTML = '<i class="bi bi-dash-square"></i>';
                 } else {
-                    btn.innerHTML = '<i class="bi bi-plus-square-fill"></i>';
+                    btn.innerHTML = '<i class="bi bi-plus-square"></i>';
                 }
             }
 

@@ -115,11 +115,17 @@ class PenerimaanPendapatanRekapExportService
         $sheet->getStyle('A1:F1')->applyFromArray([
             'font' => [
                 'bold' => true,
-                'color' => ['rgb' => 'FFFFFF'],
+                'color' => ['rgb' => '334155'],
             ],
             'fill' => [
                 'fillType' => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => '34A853'],
+                'startColor' => ['rgb' => 'F8FAFC'],
+            ],
+            'borders' => [
+                'bottom' => [
+                    'borderStyle' => Border::BORDER_MEDIUM,
+                    'color' => ['rgb' => 'CBD5E1'],
+                ],
             ],
             'alignment' => [
                 'vertical' => Alignment::VERTICAL_CENTER,
@@ -142,9 +148,13 @@ class PenerimaanPendapatanRekapExportService
         $sheet->setCellValueExplicit("F{$row}", (string) ($penerimaan->keterangan ?? ''), DataType::TYPE_STRING);
 
         $sheet->getStyle("A{$row}:F{$row}")->applyFromArray([
+            'font' => [
+                'bold' => true,
+                'color' => ['rgb' => '0F172A'],
+            ],
             'fill' => [
                 'fillType' => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => 'D9EAD3'],
+                'startColor' => ['rgb' => 'F0FDF4'],
             ],
             'alignment' => [
                 'vertical' => Alignment::VERTICAL_CENTER,
@@ -175,11 +185,11 @@ class PenerimaanPendapatanRekapExportService
         $sheet->getStyle("A{$currentRow}:F{$currentRow}")->applyFromArray([
             'font' => [
                 'bold' => true,
-                'color' => ['rgb' => 'FFFFFF'],
+                'color' => ['rgb' => '475569'],
             ],
             'fill' => [
                 'fillType' => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => 'E6B84C'],
+                'startColor' => ['rgb' => 'F1F5F9'],
             ],
             'alignment' => [
                 'vertical' => Alignment::VERTICAL_CENTER,
@@ -191,9 +201,11 @@ class PenerimaanPendapatanRekapExportService
 
         $firstAmountRow = $currentRow;
         $hasAmountRows = false;
+        $detailIndex = 0;
 
         foreach ($penerimaan->rincian as $rincian) {
             $faktur = $rincian->fakturPenjualan;
+            $detailBg = $detailIndex % 2 === 1 ? 'FAFBFD' : 'FFFFFF';
 
             $sheet->setCellValueExplicit("A{$currentRow}", (string) ($faktur?->nomor_faktur ?? '-'), DataType::TYPE_STRING);
             $sheet->setCellValueExplicit("B{$currentRow}", optional($faktur?->tanggal_faktur)->format('Y-m-d') ?? '', DataType::TYPE_STRING);
@@ -203,9 +215,12 @@ class PenerimaanPendapatanRekapExportService
             $sheet->setCellValueExplicit("F{$currentRow}", '', DataType::TYPE_STRING);
 
             $sheet->getStyle("A{$currentRow}:F{$currentRow}")->applyFromArray([
+                'font' => [
+                    'color' => ['rgb' => '334155'],
+                ],
                 'fill' => [
                     'fillType' => Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => 'F9FAFB'],
+                    'startColor' => ['rgb' => $detailBg],
                 ],
                 'alignment' => [
                     'vertical' => Alignment::VERTICAL_CENTER,
@@ -216,6 +231,7 @@ class PenerimaanPendapatanRekapExportService
             $this->markAsExpandedChildRow($sheet, $currentRow);
 
             $hasAmountRows = true;
+            $detailIndex++;
             $currentRow++;
         }
 
@@ -238,6 +254,7 @@ class PenerimaanPendapatanRekapExportService
             $sheet->getStyle("A{$currentRow}:F{$currentRow}")->applyFromArray([
                 'font' => [
                     'italic' => true,
+                    'color' => ['rgb' => '92400E'],
                 ],
                 'fill' => [
                     'fillType' => Fill::FILL_SOLID,
@@ -257,7 +274,7 @@ class PenerimaanPendapatanRekapExportService
 
         $lastAmountRow = $currentRow - 1;
 
-        // Baris Total rincian (kuning/gold, bold)
+        // Baris Total rincian (emerald lembut, bold)
         $sheet->setCellValueExplicit("A{$currentRow}", '', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit("B{$currentRow}", '', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit("C{$currentRow}", '', DataType::TYPE_STRING);
@@ -274,11 +291,17 @@ class PenerimaanPendapatanRekapExportService
         $sheet->getStyle("A{$currentRow}:F{$currentRow}")->applyFromArray([
             'font' => [
                 'bold' => true,
-                'color' => ['rgb' => '1F2937'],
+                'color' => ['rgb' => '065F46'],
             ],
             'fill' => [
                 'fillType' => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => 'E6B84C'],
+                'startColor' => ['rgb' => 'ECFDF5'],
+            ],
+            'borders' => [
+                'top' => [
+                    'borderStyle' => Border::BORDER_THIN,
+                    'color' => ['rgb' => 'A7F3D0'],
+                ],
             ],
             'alignment' => [
                 'vertical' => Alignment::VERTICAL_CENTER,
@@ -305,7 +328,7 @@ class PenerimaanPendapatanRekapExportService
             'borders' => [
                 'allBorders' => [
                     'borderStyle' => Border::BORDER_THIN,
-                    'color' => ['rgb' => 'CBD5E1'],
+                    'color' => ['rgb' => 'E2E8F0'],
                 ],
             ],
         ]);
