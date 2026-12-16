@@ -485,8 +485,50 @@ class PenerimaanPendapatanRekapTest extends TestCase
         $this->assertSame('JU0511226', $filteredSheet->getCell('A2')->getValue());
         $this->assertSame('Total', $filteredSheet->getCell('D6')->getValue());
         $this->assertSame(2088549.0, (float) $filteredSheet->getCell('E6')->getCalculatedValue());
+        $this->assertSame('#,##0.00_);(#,##0.00);0.00_)', $filteredSheet->getStyle('E5')->getNumberFormat()->getFormatCode());
         $this->assertSame(6, $filteredSheet->getHighestRow());
         $filteredSpreadsheet->disconnectWorksheets();
+    }
+
+    public function test_negative_selisih_tarif_is_formatted_in_accounting_parentheses(): void
+    {
+        $dataset = $this->seedDataset();
+
+        DB::table('penerimaan_penjualan')
+            ->where('id', $dataset['penerimaan1Id'])
+            ->update([
+                'selisih_tarif' => -250000.00,
+                'jumlah_pembayaran' => 1588549.00,
+            ]);
+
+        $user = $this->createUserWithPermissions([
+            'pendapatan.penerimaan' => ['view' => true],
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('pendapatan.penerimaan.rekap.rincian', $dataset['penerimaan1Id']))
+            ->assertOk()
+            ->assertJsonPath('data.has_selisih_tarif', true)
+            ->assertJsonPath('data.selisih_tarif', -250000)
+            ->assertJsonPath('data.selisih_tarif_display', '(250.000,00)')
+            ->assertJsonPath('data.total_display', '1.588.549,00');
+
+        $excelResponse = $this->actingAs($user)
+            ->get(route('pendapatan.penerimaan.rekap.export-excel', [
+                'startDate' => '2026-12-01',
+                'endDate' => '2026-12-31',
+                'pelangganIds' => [$dataset['pelangganAId']],
+            ]));
+
+        $excelResponse->assertOk();
+        $spreadsheet = IOFactory::load($excelResponse->getFile()->getPathname());
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $this->assertSame(-250000.0, (float) $sheet->getCell('E5')->getValue());
+        $this->assertSame('#,##0.00_);(#,##0.00);0.00_)', $sheet->getStyle('E5')->getNumberFormat()->getFormatCode());
+        $this->assertSame('=SUM(E4:E5)', $sheet->getCell('E6')->getValue());
+        $this->assertSame(1588549.0, (float) $sheet->getCell('E6')->getCalculatedValue());
+        $spreadsheet->disconnectWorksheets();
     }
 
     /**

@@ -15,7 +15,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PenerimaanPendapatanRekapExportService
 {
-    private const NUMBER_FORMAT = '#,##0.00';
+    private const NUMBER_FORMAT = '#,##0.00_);(#,##0.00);0.00_)';
 
     public function __construct(
         private readonly PenerimaanPendapatanService $penerimaanPendapatanService,

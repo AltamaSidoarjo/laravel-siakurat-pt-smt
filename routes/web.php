@@ -243,6 +243,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/pembayaran', [PembayaranPembelianController::class, 'index'])->name('pembayaran.index');
             Route::get('/pembayaran/load-data', [PembayaranPembelianController::class, 'loadData'])->name('pembayaran.load-data');
             Route::get('/pembayaran/export-csv', [PembayaranPembelianController::class, 'exportCsv'])->name('pembayaran.export-csv');
+            Route::get('/pembayaran/rekap', [PembayaranPembelianController::class, 'rekap'])->name('pembayaran.rekap');
+            Route::get('/pembayaran/rekap/export-excel', [PembayaranPembelianController::class, 'exportRekapExcel'])->name('pembayaran.rekap.export-excel');
+            Route::get('/pembayaran/rekap/rincian-bulk', [PembayaranPembelianController::class, 'rekapRincianBulk'])->name('pembayaran.rekap.rincian-bulk');
+            Route::get('/pembayaran/rekap/{pembayaranPembelian}/rincian', [PembayaranPembelianController::class, 'rekapRincian'])->name('pembayaran.rekap.rincian');
             Route::get('/pembayaran/{pembayaranPembelian}/print', [PembayaranPembelianController::class, 'print'])->name('pembayaran.print');
             Route::get('/pembayaran/api/invoice-by-supplier', [PembayaranPembelianController::class, 'apiGetInvBySupplier'])->name('pembayaran.api.invoice-by-supplier');
         });

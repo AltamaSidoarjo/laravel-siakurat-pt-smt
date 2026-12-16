@@ -235,6 +235,10 @@
             padding: 0.5rem 0.65rem;
         }
 
+        .rekap-accordion-table td.text-end {
+            font-variant-numeric: tabular-nums;
+        }
+
         .rekap-col-toggle {
             width: 44px;
             min-width: 44px;

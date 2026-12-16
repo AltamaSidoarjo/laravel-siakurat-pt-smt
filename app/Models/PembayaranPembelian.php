@@ -70,4 +70,12 @@ class PembayaranPembelian extends Model
     {
         return $query->whereBetween('tanggal', [$startDate, $endDate]);
     }
+
+    /**
+     * Nominal kas/bank keluar setelah dikurangi potongan admin.
+     */
+    public function nominalBankKeluar(): float
+    {
+        return (float) $this->total_bayar - (float) ($this->potongan_admin ?? 0);
+    }
 }

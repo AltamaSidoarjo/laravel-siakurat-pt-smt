@@ -171,9 +171,9 @@ flowchart TD
 2. Daftar penerimaan diurutkan `tanggal DESC, id DESC`, ditampilkan tanpa pagination dengan seluruh accordion default tertutup (`collapsed`) tanpa baris Grand Total di bawah tabel.
 3. Saat pengguna mengklik tombol `+`, rincian faktur dimuat secara lazy-load via `/pendapatan/penerimaan/rekap/{id}/rincian` (diurutkan `tanggal_faktur ASC, nomor_faktur ASC`) dan disimpan di cache browser. Tombol **Expand All** memuat seluruh rincian dalam satu panggilan `/rekap/rincian-bulk`.
 4. Bila `search` cocok dengan rincian faktur (No. Faktur, No. RM, atau Pasien), accordion penerimaan terkait otomatis dibuka dan teks yang cocok disorot.
-5. Baris **Selisih Tarif** di dalam rincian hanya ditampilkan apabila `|selisih_tarif| >= 0,005`, tepat sebelum baris **Total** (`subtotal rincian + selisih_tarif`).
+5. Baris **Selisih Tarif** di dalam rincian hanya ditampilkan apabila `|selisih_tarif| >= 0,005`, tepat sebelum baris **Total** (`subtotal rincian + selisih_tarif`). Nilai negatif ditampilkan menggunakan standar **tanda kurung akuntansi** (mis. `(250.000,00)`).
 6. Tautan `Nomor` penerimaan membuka halaman Edit Penerimaan di tab baru (bila user memiliki izin `pendapatan.penerimaan,update`), dan `No. Faktur` membuka Detail Invoice di tab baru (bila user memiliki izin `pendapatan.invoice,view`).
-7. **Export Excel (`.xlsx`)** melalui `PenerimaanPendapatanRekapExportService` hanya menerapkan filter tanggal, penjamin, dan akun bank (mengabaikan `search`), menghasilkan 1 sheet mulai baris 1 dengan Excel Row Grouping (`outlineLevel = 1`, default expanded semua, `showSummaryBelow = false`), dan formula `=SUM(...)` pada baris `Total` tiap penerimaan (tanpa baris Grand Total di paling bawah).
+7. **Export Excel (`.xlsx`)** melalui `PenerimaanPendapatanRekapExportService` hanya menerapkan filter tanggal, penjamin, dan akun bank (mengabaikan `search`), menghasilkan 1 sheet mulai baris 1 dengan Excel Row Grouping (`outlineLevel = 1`, default expanded semua, `showSummaryBelow = false`), format angka akuntansi `#,##0.00_);(#,##0.00);0.00_)`, dan formula `=SUM(...)` pada baris `Total` tiap penerimaan (tanpa baris Grand Total di paling bawah).
 
 ## Fungsi yang Dipanggil
 
@@ -193,7 +193,7 @@ flowchart TD
 - Hanya baris faktur yang **dicentang** yang diproses menjadi rincian pembayaran.
 - `jumlah_pembayaran` = total rincian terpilih + `selisih_tarif` (divalidasi).
 - `selisih_tarif` ≠ 0 mewajibkan `akun_selisih_tarif_id`.
-- Pada tampilan Rekap & Export Excel, baris **Selisih Tarif** hanya muncul jika nilainya tidak nol sehingga baris `Total` selalu konsisten dengan `Jumlah Pembayaran`.
+- Pada tampilan Rekap & Export Excel, baris **Selisih Tarif** hanya muncul jika nilainya tidak nol (nilai negatif diformat dengan tanda kurung akuntansi `(xxx,xx)`) sehingga baris `Total` selalu konsisten dengan `Jumlah Pembayaran`.
 - Export Excel Rekap mengabaikan kata kunci pencarian teks (`search`) dan hanya mengikuti filter periode, penjamin, dan akun bank.
 - Pembayaran memperbarui `sudah_terbayar` pada invoice; update/hapus mengembalikan nilai lama dulu
   (decrease) agar konsisten.

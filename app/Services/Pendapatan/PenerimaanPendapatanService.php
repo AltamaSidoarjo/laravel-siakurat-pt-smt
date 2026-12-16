@@ -242,7 +242,7 @@ class PenerimaanPendapatanService
                 'nomer_rekam_medis' => (string) ($faktur?->nomer_rekam_medis ?? ''),
                 'nama_pasien' => (string) ($faktur?->nama_pasien ?? ''),
                 'nominal_bayar' => $nominalBayar,
-                'nominal_bayar_display' => number_format($nominalBayar, 2, ',', '.'),
+                'nominal_bayar_display' => $this->formatAccountingNumber($nominalBayar),
                 'faktur_link' => ($canViewInvoice && $faktur) ? route('pendapatan.invoice.read', $faktur) : null,
             ];
         })->values()->all();
@@ -262,11 +262,20 @@ class PenerimaanPendapatanService
             'subtotal_rincian' => $subtotalRincian,
             'has_selisih_tarif' => $hasSelisihTarif,
             'selisih_tarif' => $selisihTarif,
-            'selisih_tarif_display' => number_format($selisihTarif, 2, ',', '.'),
+            'selisih_tarif_display' => $this->formatAccountingNumber($selisihTarif),
             'akun_selisih_tarif_display' => $akunSelisihTarifDisplay,
             'total' => $total,
-            'total_display' => number_format($total, 2, ',', '.'),
+            'total_display' => $this->formatAccountingNumber($total),
         ];
+    }
+
+    private function formatAccountingNumber(float $value): string
+    {
+        if ($value < 0) {
+            return '('.number_format(abs($value), 2, ',', '.').')';
+        }
+
+        return number_format($value, 2, ',', '.');
     }
 
     private function applyFakturSearchFilter(Builder $fakturQuery, string $likeSearch): void
